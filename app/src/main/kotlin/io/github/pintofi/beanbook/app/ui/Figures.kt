@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -21,6 +23,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.ui.theme.AmountTextStyle
 import io.github.pintofi.beanbook.app.ui.theme.LedgerType
 import io.github.pintofi.beanbook.app.ui.theme.Measure
@@ -158,15 +161,17 @@ fun HeadlineFigure(
             }
         }
         if (figures.more > 0) {
-            val words = if (figures.more == 1) "1 more commodity" else "${figures.more} more commodities"
+            val words = pluralStringResource(R.plurals.figures_more_commodities, figures.more, figures.more)
+            val moreText = stringResource(R.string.home_more_count, figures.more)
             if (onMore != null) {
+                val openBalancesCd = stringResource(R.string.figures_more_open_balances_cd, words)
                 OutlinedButton(
                     onClick = onMore,
-                    modifier = Modifier.semantics { contentDescription = "$words. Open Balances to see them all" },
-                ) { Text("+${figures.more} more", style = MaterialTheme.typography.labelLarge) }
+                    modifier = Modifier.semantics { contentDescription = openBalancesCd },
+                ) { Text(moreText, style = MaterialTheme.typography.labelLarge) }
             } else {
                 Text(
-                    "+${figures.more} more",
+                    moreText,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.semantics { contentDescription = words },

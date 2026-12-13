@@ -1,7 +1,10 @@
 package io.github.pintofi.beanbook.app.about
 
+import androidx.annotation.StringRes
 import io.github.pintofi.beanbook.app.MoreSection
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.Surface
+import io.github.pintofi.beanbook.app.labelRes
 
 /** Where the editions are explained, in the public repository. Nothing is fetched from it. */
 internal const val EDITIONS_URL = "https://github.com/PintoFi/beanbook/blob/main/docs/editions.md"
@@ -51,7 +54,7 @@ private fun sectionPage(section: MoreSection) = when (section) {
 }
 
 /** A guide page and what it is about, for the Help action in the top bar. */
-internal data class HelpLink(val url: String, val topic: String)
+internal data class HelpLink(val url: String, val topic: String, @StringRes val topicRes: Int? = null)
 
 /** The Help action for what is on screen, or null where the guide has no page for it. */
 internal fun helpLink(surface: Surface, section: MoreSection?, adding: Boolean): HelpLink? {
@@ -61,7 +64,12 @@ internal fun helpLink(surface: Surface, section: MoreSection?, adding: Boolean):
         surface == Surface.MORE && section != null -> section.label
         else -> surface.label
     }
-    return HelpLink(url, topic)
+    val topicRes = when {
+        adding -> R.string.help_topic_entry_form
+        surface == Surface.MORE && section != null -> section.labelRes()
+        else -> surface.labelRes()
+    }
+    return HelpLink(url, topic, topicRes)
 }
 
 /** Another edition, as the one running describes it. */
@@ -70,4 +78,6 @@ internal data class OtherEdition(
     val summary: String,
     val differences: List<String>,
     val url: String,
+    @StringRes val summaryRes: Int? = null,
+    val differenceRes: List<Int> = emptyList(),
 )

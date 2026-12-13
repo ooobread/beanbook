@@ -34,16 +34,17 @@ internal fun MainActivity.askToKeepWithErrors(
     result: io.github.pintofi.beanbook.core.data.WriteResult,
     fromForm: Boolean = false,
     /** For the Undo bar once it is made, after "You ". */
-    what: String = "saved the entry with errors",
+    what: String? = null,
     /** Anything the screen does after a change lands, such as reading a list again. */
     after: () -> Unit = {},
 ) {
     val held = (result as? io.github.pintofi.beanbook.core.data.WriteResult.RolledBack)
         ?.takeIf { it.cause == io.github.pintofi.beanbook.core.data.RollbackCause.NEW_ERRORS }?.held ?: return
+    val undoWhat = what ?: getString(R.string.keep_errors_undo_what)
     app.heldWrites.ask(held) { kept ->
-        saveMessage = "Saved with ${kept.warnings.size} ${if (kept.warnings.size == 1) "error" else "errors"} " +
-            "to review."
-        app.undo.offerFor(projectId, kept, what)
+        val count = kept.warnings.size
+        saveMessage = resources.getQuantityString(R.plurals.saved_with_errors_review, count, count)
+        app.undo.offerFor(projectId, kept, undoWhat)
         after()
         if (fromForm) entryCommits++
         lifecycleScope.launch { app.ledgerState.load(app.workspace.mainFile(projectId).absolutePath) }

@@ -38,19 +38,32 @@ internal fun EditionNotice(
 ) {
     val edition = other ?: return
     val context = LocalContext.current
+    val editionName = stringResource(io.github.pintofi.beanbook.app.editionNameRes(edition.name))
+    val otherCd = stringResource(R.string.edition_other_cd, editionName)
     Notice(
         NoticeTone.QUIET,
         modifier = modifier.padding(horizontal = Measure.gutter, vertical = Measure.gap),
     ) {
-        Text("There is also an ${edition.name} edition", style = MaterialTheme.typography.titleMedium)
-        Text(edition.summary, style = MaterialTheme.typography.bodyMedium)
-        edition.differences.forEach { difference ->
+        Text(
+            stringResource(R.string.edition_other_title, editionName),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            edition.summaryRes?.let { stringResource(it) } ?: edition.summary,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        val diffs = if (edition.differenceRes.isNotEmpty()) {
+            edition.differenceRes.map { stringResource(it) }
+        } else {
+            edition.differences
+        }
+        diffs.forEach { difference ->
             Text("•  $difference", style = MaterialTheme.typography.bodyMedium)
         }
         OutlinedButton(
             onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(edition.url))) } },
             modifier = Modifier.semantics {
-                contentDescription = "Read how the ${edition.name} edition differs, opens in your browser"
+                contentDescription = otherCd
             },
         ) { Text(stringResource(R.string.how_the_editions_differ)) }
     }
@@ -71,12 +84,12 @@ internal fun SupportNotice(
 ) {
     val link = url ?: return
     val context = LocalContext.current
+    val kofiCd = stringResource(R.string.support_notice_kofi_cd)
+    val dismissCd = stringResource(R.string.support_notice_dismiss_cd)
     Notice(NoticeTone.QUIET, modifier = modifier) {
         Text(stringResource(R.string.beanbook_is_free), style = MaterialTheme.typography.titleMedium)
         Text(
-            "It has no trial, no paid features and no ads, and it never will. If it has been " +
-                "useful this week and you would like to help it along, you can support the " +
-                "project on Ko-fi.",
+            stringResource(R.string.support_notice_body),
             style = MaterialTheme.typography.bodyMedium,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(Measure.snug)) {
@@ -86,12 +99,12 @@ internal fun SupportNotice(
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
                 },
                 modifier = Modifier.semantics {
-                    contentDescription = "Support Beanbook on Ko-fi, opens in your browser"
+                    contentDescription = kofiCd
                 },
             ) { Text(stringResource(R.string.support_on_ko_fi)) }
             OutlinedButton(
                 onClick = onAnswered,
-                modifier = Modifier.semantics { contentDescription = "Close this and do not show it again" },
+                modifier = Modifier.semantics { contentDescription = dismissCd },
             ) { Text(stringResource(R.string.no_thanks)) }
         }
     }

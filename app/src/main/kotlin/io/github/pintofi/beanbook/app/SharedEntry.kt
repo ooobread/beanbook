@@ -76,7 +76,13 @@ internal fun sharedFilesOf(intent: Intent?): List<Uri>? {
 internal fun entryFrom(context: Context, text: CharSequence?): TransactionDraft? =
     when (val read = SharedText.read(text)) {
         is SharedText.Result.Refused -> {
-            Toast.makeText(context, read.reason, Toast.LENGTH_LONG).show()
+            val localizedReason = when (read.reason) {
+                "There was no text to make an entry from." -> context.getString(R.string.shared_text_empty)
+                "That text is too long to be one entry." -> context.getString(R.string.shared_text_too_long)
+                "That is not plain text, so it was not used." -> context.getString(R.string.shared_text_not_plain)
+                else -> read.reason
+            }
+            Toast.makeText(context, localizedReason, Toast.LENGTH_LONG).show()
             null
         }
         is SharedText.Result.Ok -> {
@@ -138,8 +144,7 @@ internal class ShareInbox(private val context: Context, private val openForm: ()
         val app = context.applicationContext as BeancountApplication
         val projects = app.projectsState.projects.value.size
         if (projects == 0) {
-            val say = "Open or create a ledger first, then share the text again."
-            Toast.makeText(context, say, Toast.LENGTH_LONG).show()
+            Toast.makeText(context, R.string.shared_open_ledger_first, Toast.LENGTH_LONG).show()
             return
         }
         deliver(draft, text)
@@ -282,7 +287,11 @@ internal fun SharedProjectChoice(
         text = {
             Column {
                 projects.sortedByDescending { it.id == activeId }.forEach { project ->
-                    val label = if (project.id == activeId) "${project.title} (open now)" else project.title
+                    val label = if (project.id == activeId) {
+                        stringResource(R.string.shared_project_open_now, project.title)
+                    } else {
+                        project.title
+                    }
                     val onClick = { onChoose(project.id) }
                     if (project.id == activeId) {
                         Button(onClick = onClick) { Text(label) }

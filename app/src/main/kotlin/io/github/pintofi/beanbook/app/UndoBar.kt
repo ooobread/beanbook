@@ -90,7 +90,10 @@ private fun UndoBar(undo: UndoController, onUndone: () -> Unit, modifier: Modifi
         LedgerReveal(visible = offer != null, label = stringResource(R.string.undooffer)) {
             // Held while it leaves, so the words do not vanish a frame before the bar.
             val shown = remember(offer) { offer } ?: return@LedgerReveal
-            val words = shown.what.replaceFirstChar { it.uppercase() } + "."
+            val words = shown.what.replaceFirstChar { it.uppercase() }.let {
+                if (it.endsWith(".") || it.endsWith("。")) it else "$it."
+            }
+            val undoDesc = stringResource(R.string.undo_action_cd, shown.what)
             Snackbar(
                 shape = BeanbookShape.notice,
                 containerColor = MaterialTheme.colorScheme.inverseSurface,
@@ -99,7 +102,7 @@ private fun UndoBar(undo: UndoController, onUndone: () -> Unit, modifier: Modifi
                 action = {
                     TextButton(
                         onClick = { undo.undo(onUndone) },
-                        modifier = Modifier.semantics { contentDescription = "Undo: ${shown.what}" },
+                        modifier = Modifier.semantics { contentDescription = undoDesc },
                     ) {
                         Text(stringResource(R.string.undo), color = MaterialTheme.colorScheme.inversePrimary)
                     }

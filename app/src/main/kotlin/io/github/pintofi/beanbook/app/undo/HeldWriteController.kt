@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.app.undo
 
+import android.content.Context
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.core.data.HeldWrite
 import io.github.pintofi.beanbook.core.data.HeldWrites
 import io.github.pintofi.beanbook.core.data.ProjectWriter
@@ -38,6 +40,7 @@ class HeldWriteController(
     private val writer: ProjectWriter,
     private val store: HeldWrites,
     private val scope: CoroutineScope,
+    private val context: Context? = null,
 ) {
     private val _offer = MutableStateFlow<HeldOffer?>(null)
     val offer: StateFlow<HeldOffer?> = _offer.asStateFlow()
@@ -48,11 +51,16 @@ class HeldWriteController(
     /** What to do after a change made when no screen is waiting for it (the app was restarted). */
     var afterRestored: (String, WriteResult.Committed) -> Unit = { _, _ -> }
 
+    private fun savingLabel(relativePath: String): String {
+        val name = File(relativePath).name
+        return context?.getString(R.string.saving_to_file, name) ?: "Saving to $name"
+    }
+
     /** Holds [held] and asks. [afterKept] is what the screen that wrote it does once it is made. */
     fun ask(held: HeldWrite, afterKept: (WriteResult.Committed) -> Unit) {
         store.put(held)
         this.afterKept = afterKept
-        _offer.value = HeldOffer(held, "Saving to ${File(held.relativePath).name}")
+        _offer.value = HeldOffer(held, savingLabel(held.relativePath))
     }
 
     /** Brings back a question that was open when the app stopped, for [projectId]. */
@@ -60,7 +68,7 @@ class HeldWriteController(
         if (_offer.value != null) return
         val held = store.get(projectId) ?: return
         afterKept = null
-        _offer.value = HeldOffer(held, "Saving to ${File(held.relativePath).name}")
+        _offer.value = HeldOffer(held, savingLabel(held.relativePath))
     }
 
     /** Don't save: the ledger is as it was, which it already is. */
@@ -91,14 +99,15 @@ class HeldWriteController(
                     // Stale, or the same change already made: nothing was written, and the person is
                     // told so rather than left with a dialog that does nothing.
                     store.clear(held.projectId)
-                    _offer.value = current.copy(
-                        working = false,
-                        problem = "The file changed since. Nothing was saved. Open it again and make the change there.",
-                    )
+                    val problem = context?.getString(R.string.held_write_stale)
+                        ?: "The file changed since. Nothing was saved. Open it again and make the change there."
+                    _offer.value = current.copy(working = false, problem = problem)
                 }
                 is WriteResult.RolledBack -> {
                     store.clear(held.projectId)
-                    _offer.value = current.copy(working = false, problem = "Nothing was saved: ${result.reason}.")
+                    val problem = context?.getString(R.string.held_write_failed, result.reason)
+                        ?: "Nothing was saved: ${result.reason}."
+                    _offer.value = current.copy(working = false, problem = problem)
                 }
             }
         }

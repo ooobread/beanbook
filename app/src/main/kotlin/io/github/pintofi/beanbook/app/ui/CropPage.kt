@@ -30,9 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.core.domain.CropPoint
 import io.github.pintofi.beanbook.core.domain.CropQuad
 import java.io.File
@@ -100,7 +102,7 @@ fun CropPageScreen(
             // capture that failed, and silently offering an empty canvas would hide that.
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(
-                    "The capture could not be read, so there is nothing to crop.",
+                    stringResource(R.string.crop_cannot_read),
                     color = Color.White,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(24.dp),
@@ -150,7 +152,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.CropEditorBody(
             { }
         },
         doneEnabled = editor.canConfirm,
-        doneLabel = if (editor.canConfirm) "Use this crop" else "The corners cross. Move them apart to use this crop.",
+        doneLabel = stringResource(if (editor.canConfirm) R.string.crop_use_this else R.string.crop_corners_cross),
     )
 
     CropCanvas(
@@ -168,13 +170,26 @@ private fun androidx.compose.foundation.layout.ColumnScope.CropEditorBody(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
     }
+    val noPageFoundMsg = stringResource(R.string.crop_no_page_found)
+    val wholePhotoLabel = stringResource(R.string.crop_whole_photo)
     androidx.compose.foundation.layout.FlowRow(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        CropAction("Turn", "Turn the page clockwise") { editor = editor.turn(clockwise = true) }
-        CropAction("Undo", "Undo the last move", enabled = editor.canUndo) { editor = editor.undo() }
-        CropAction("Find the page", "Find the page again", enabled = !finding) {
+        CropAction(
+            stringResource(R.string.crop_turn),
+            stringResource(R.string.crop_turn_cd),
+        ) { editor = editor.turn(clockwise = true) }
+        CropAction(
+            stringResource(R.string.undo),
+            stringResource(R.string.crop_undo_cd),
+            enabled = editor.canUndo,
+        ) { editor = editor.undo() }
+        CropAction(
+            stringResource(R.string.crop_find_page),
+            stringResource(R.string.crop_find_page_cd),
+            enabled = !finding,
+        ) {
             finding = true
             scope.launch {
                 val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -182,7 +197,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.CropEditorBody(
                 }
                 finding = false
                 if (found == null) {
-                    message = "No page found. Drag the corners instead."
+                    message = noPageFoundMsg
                 } else {
                     editor = editor.reset(found.scaled(1f / source.scale))
                     message = null
@@ -191,7 +206,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.CropEditorBody(
         }
         // Keeping the whole photo is a real choice and stays; confirming is the tick in the bar,
         // and leaving is the arrow beside it.
-        CropAction("Use the whole photo", "Use the whole photo") { onCropped(null, editor.rotation) }
+        CropAction(wholePhotoLabel, wholePhotoLabel) { onCropped(null, editor.rotation) }
     }
 }
 
@@ -200,20 +215,21 @@ private fun CropBar(
     onDismiss: () -> Unit,
     onDone: (() -> Unit)?,
     doneEnabled: Boolean = true,
-    doneLabel: String = "Use this crop",
+    doneLabel: String = stringResource(R.string.crop_use_this),
 ) {
+    val leaveCropCd = stringResource(R.string.crop_leave_unchanged_cd)
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(
             onClick = onDismiss,
-            modifier = Modifier.semantics { contentDescription = "Leave the crop unchanged" },
+            modifier = Modifier.semantics { contentDescription = leaveCropCd },
         ) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.White)
         }
         Text(
-            "Crop",
+            stringResource(R.string.crop_title),
             color = Color.White,
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.weight(1f),

@@ -1,6 +1,10 @@
 package io.github.pintofi.beanbook.app.remote
 
+import android.content.Context
 import android.util.Log
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.localized
+import io.github.pintofi.beanbook.app.localizedRemoteMessage
 import io.github.pintofi.beanbook.core.data.PendingSubmission
 import io.github.pintofi.beanbook.core.data.PendingSubmissionStore
 import io.github.pintofi.beanbook.core.domain.TransactionDraft
@@ -30,6 +34,7 @@ import kotlinx.coroutines.launch
 class RemoteState(
     stateDir: File,
     private val scope: CoroutineScope,
+    private val context: Context? = null,
 ) {
     private val addressFile = File(stateDir, "remote-address")
     private val usernameFile = File(stateDir, "remote-username")
@@ -68,8 +73,12 @@ class RemoteState(
      */
     fun connect(address: String, username: String?, secret: CharArray?) {
         val parsed = RemoteAddress.parse(address).getOrElse { error ->
-            _message.value = (error as? RemoteAddressRejected)?.problem?.describe()
-                ?: "That address cannot be used."
+            val problem = (error as? RemoteAddressRejected)?.problem
+            _message.value = when {
+                problem != null && context != null -> problem.localized(context)
+                problem != null -> problem.describe()
+                else -> context?.getString(R.string.remote_address_unusable) ?: "That address cannot be used."
+            }
             return
         }
 
@@ -90,8 +99,9 @@ class RemoteState(
                 // Not connected without it: the server would be asked for a password this
                 // device just failed to keep, and the next start would ask again with none.
                 Log.w(TAG, "the password could not be stored", stored.exceptionOrNull())
-                _message.value = "The password could not be kept safely on this device, so nothing " +
-                    "was saved. Try again; if it keeps failing, check the screen lock."
+                _message.value = context?.getString(R.string.remote_password_store_failed)
+                    ?: ("The password could not be kept safely on this device, so nothing " +
+                        "was saved. Try again; if it keeps failing, check the screen lock.")
                 return@launch
             }
 
@@ -116,7 +126,9 @@ class RemoteState(
         _capabilities.value = engine.capabilities()
         // On success the capabilities card already says it; a second identical line below
         // it just reads as a stutter.
-        _message.value = (status as? EngineStatus.Failed)?.message
+        _message.value = (status as? EngineStatus.Failed)?.let { failed ->
+            context?.let { failed.localizedRemoteMessage(it) } ?: failed.message
+        }
     }
 
     fun disconnect() {
@@ -125,7 +137,8 @@ class RemoteState(
             client = null
             _status.value = EngineStatus.Stopped
             _capabilities.value = null
-            _message.value = "Disconnected. The address and credentials are still saved."
+            _message.value = context?.getString(R.string.remote_disconnected)
+                ?: "Disconnected. The address and credentials are still saved."
         }
     }
 
@@ -141,7 +154,8 @@ class RemoteState(
             _capabilities.value = null
             pendingStore.clear()
             _pendingRetry.value = null
-            _message.value = "Server details removed from this device."
+            _message.value = context?.getString(R.string.remote_forgotten)
+                ?: "Server details removed from this device."
         }
     }
 
@@ -171,7 +185,7 @@ class RemoteState(
      */
     fun submit(draft: TransactionDraft) {
         val engine = client ?: run {
-            _message.value = "Not connected to a server."
+            _message.value = context?.getString(R.string.remote_not_connected) ?: "Not connected to a server."
             return
         }
         val key = FavaClient.newKey()
@@ -202,20 +216,23 @@ class RemoteState(
             is SubmitResult.Stored -> {
                 pendingStore.clear()
                 _pendingRetry.value = null
-                _message.value = "Saved on the server."
+                _message.value = context?.getString(R.string.remote_saved_on_server) ?: "Saved on the server."
             }
 
             is SubmitResult.AlreadyPresent -> {
                 // The retry found it: the first attempt had arrived after all.
                 pendingStore.clear()
                 _pendingRetry.value = null
-                _message.value = "Already saved. The earlier attempt did reach the server."
+                _message.value = context?.getString(R.string.remote_already_saved)
+                    ?: "Already saved. The earlier attempt did reach the server."
             }
 
             is SubmitResult.Failed -> {
                 _pendingRetry.value = PendingSubmission(draft, key)
                 Log.w(TAG, "remote submit failed: ${result.failure.javaClass.simpleName}")
-                _message.value = result.failure.describe() + " Your entry is kept."
+                _message.value = context?.let {
+                    it.getString(R.string.remote_entry_kept, result.failure.localized(it))
+                } ?: (result.failure.describe() + " Your entry is kept.")
             }
         }
     }

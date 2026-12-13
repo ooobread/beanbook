@@ -56,15 +56,25 @@ const val ACCOUNT_KIND = "ACCOUNT"
 
 /** "Save to", with the files the ledger reads, the app's own choice, and a new file. */
 @Composable
-fun SaveToPicker(targets: SaveTargets, kind: String, modifier: Modifier = Modifier, label: String = "Save to") {
+fun SaveToPicker(
+    targets: SaveTargets,
+    kind: String,
+    modifier: Modifier = Modifier,
+    label: String = stringResource(R.string.save_to_label),
+) {
     var open by remember { mutableStateOf(false) }
     var naming by rememberSaveable { mutableStateOf(false) }
     val default = targets.defaultFor(kind)
+    val defaultText = if (default != null) {
+        stringResource(R.string.save_to_default_with, default)
+    } else {
+        stringResource(R.string.save_to_default)
+    }
     val current = targets.selected
     val shown = if (current != null) {
-        if (current in targets.files) current else "$current (new file)"
+        if (current in targets.files) current else stringResource(R.string.save_to_new_file_tag, current)
     } else {
-        "Default" + (default?.let { " · $it" }.orEmpty())
+        defaultText
     }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge)
@@ -73,7 +83,7 @@ fun SaveToPicker(targets: SaveTargets, kind: String, modifier: Modifier = Modifi
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
-                text = { Text("Default" + (default?.let { " · $it" }.orEmpty())) },
+                text = { Text(defaultText) },
                 onClick = { open = false; targets.onSelect(null) },
             )
             targets.files.forEach { file ->
@@ -96,7 +106,7 @@ fun SaveToPicker(targets: SaveTargets, kind: String, modifier: Modifier = Modifi
 private fun NewFileDialog(targets: SaveTargets, onDismiss: () -> Unit, onChosen: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     val result = NewLedgerFile.check(name, targets.files)
-    val problem = (result as? NewLedgerFile.Result.Problem)?.message?.takeIf { name.isNotBlank() }
+    val problem = (result as? NewLedgerFile.Result.Problem)?.takeIf { name.isNotBlank() }?.localized()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.save_to_a_new_file)) },
@@ -107,17 +117,14 @@ private fun NewFileDialog(targets: SaveTargets, onDismiss: () -> Unit, onChosen:
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.file_name)) },
                     supportingText = {
-                        Text(problem ?: "Relative to the folder of ${targets.mainFile}, such as files/2027.beancount")
+                        Text(problem ?: stringResource(R.string.save_to_new_file_hint, targets.mainFile))
                     },
                     isError = problem != null,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                val path = (result as? NewLedgerFile.Result.Ok)?.path ?: "that file"
-                Text(
-                    "The entry is written there. Beanbook will add this line to ${targets.mainFile}, " +
-                        "and asks you before it does:",
-                )
+                val path = (result as? NewLedgerFile.Result.Ok)?.path ?: stringResource(R.string.save_to_that_file)
+                Text(stringResource(R.string.save_to_include_note, targets.mainFile))
                 Text("include \"$path\"", style = LedgerType.source)
             }
         },

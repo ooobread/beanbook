@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.app.about
 
+import io.github.pintofi.beanbook.app.R
+
 /**
  * What differs between editions on the screens that talk about the app itself.
  *
@@ -30,5 +32,11 @@ internal object EditionFacts {
             "Plugins and scripts can use Android's own features",
         ),
         url = EDITIONS_URL,
+        summaryRes = R.string.play_other_edition_summary,
+        differenceRes = listOf(
+            R.string.play_other_edition_diff_1,
+            R.string.play_other_edition_diff_2,
+            R.string.play_other_edition_diff_3,
+        ),
     )
 }

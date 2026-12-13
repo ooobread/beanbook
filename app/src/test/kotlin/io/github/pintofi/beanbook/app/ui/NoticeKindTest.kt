@@ -30,4 +30,14 @@ class NoticeKindTest {
         listOf("Nothing was imported yet.", "Sharing. Stops when you tap Stop sharing.", "Taken 2026-11-15.")
             .forEach { assertEquals(it, NoticeKind.INFO, noticeKindOf(it)) }
     }
+
+    @Test
+    fun chinese_notices_classify_the_same_way() {
+        listOf("未保存：这会给账本新增 1 条错误。", "无法读取该文件。", "备份失败：存储空间不足。")
+            .forEach { assertEquals(it, NoticeKind.ERROR, noticeKindOf(it)) }
+        listOf("已导入 5 个文件。", "已保存。", "已移至回收站。")
+            .forEach { assertEquals(it, NoticeKind.SUCCESS, noticeKindOf(it)) }
+        listOf("尚未导入任何文件。", "正在共享。点按“停止共享”即可结束。")
+            .forEach { assertEquals(it, NoticeKind.INFO, noticeKindOf(it)) }
+    }
 }

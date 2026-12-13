@@ -54,12 +54,13 @@ import io.github.pintofi.beanbook.app.MoreSection
 import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.Surface
 import io.github.pintofi.beanbook.app.iconFor
+import io.github.pintofi.beanbook.app.labelRes
 import io.github.pintofi.beanbook.app.ui.theme.BeanbookShape
 import io.github.pintofi.beanbook.app.ui.theme.LocalMotionEnabled
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 
 /** One thing a tour page explains: its icon, its name as the app shows it, and what it is for. */
-private class TourRow(val icon: ImageVector, val title: String, @StringRes val body: Int)
+private class TourRow(val icon: ImageVector, @StringRes val titleRes: Int?, @StringRes val body: Int)
 
 /** The pages, in the order the tour shows them. */
 internal enum class TourPage(@StringRes val heading: Int) {
@@ -73,9 +74,9 @@ internal enum class TourPage(@StringRes val heading: Int) {
     END(R.string.tour_h_end),
 }
 
-private fun more(section: MoreSection, @StringRes body: Int) = TourRow(iconFor(section), section.label, body)
+private fun more(section: MoreSection, @StringRes body: Int) = TourRow(iconFor(section), section.labelRes(), body)
 
-private fun surface(surface: Surface, @StringRes body: Int) = TourRow(surface.icon, surface.label, body)
+private fun surface(surface: Surface, @StringRes body: Int) = TourRow(surface.icon, surface.labelRes(), body)
 
 private fun rows(page: TourPage, expert: Boolean): List<TourRow> = when (page) {
     TourPage.MAIN -> listOf(
@@ -84,7 +85,7 @@ private fun rows(page: TourPage, expert: Boolean): List<TourRow> = when (page) {
         surface(Surface.BALANCES, R.string.tour_balances),
         surface(Surface.REPORTS, R.string.tour_reports),
     )
-    TourPage.ADD -> listOf(TourRow(Icons.Filled.Add, "", R.string.tour_add))
+    TourPage.ADD -> listOf(TourRow(Icons.Filled.Add, null, R.string.tour_add))
     TourPage.LEDGER -> listOf(
         more(MoreSection.PROJECTS, R.string.tour_ledgers),
         more(MoreSection.ACCOUNTS, R.string.tour_accounts),
@@ -108,9 +109,9 @@ private fun rows(page: TourPage, expert: Boolean): List<TourRow> = when (page) {
     TourPage.APP -> listOf(
         more(MoreSection.APPEARANCE, R.string.tour_appearance),
         more(MoreSection.DIAGNOSTICS, R.string.tour_diagnostics),
-        TourRow(Icons.Filled.HelpOutline, "Help", R.string.tour_help),
+        TourRow(Icons.Filled.HelpOutline, R.string.help, R.string.tour_help),
     )
-    TourPage.END -> listOf(TourRow(Icons.Filled.Lock, "", R.string.tour_end))
+    TourPage.END -> listOf(TourRow(Icons.Filled.Lock, null, R.string.tour_end))
 }
 
 /** What one page says, with no sheet around it, so a test or a picture can show it as it is. */
@@ -138,8 +139,8 @@ internal fun TourPageContent(
                     modifier = Modifier.padding(top = 2.dp).size(24.dp),
                 )
                 Column {
-                    if (row.title.isNotEmpty()) {
-                        Text(row.title, style = MaterialTheme.typography.titleSmall)
+                    row.titleRes?.let { titleRes ->
+                        Text(stringResource(titleRes), style = MaterialTheme.typography.titleSmall)
                     }
                     Text(
                         stringResource(row.body),

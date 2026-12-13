@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.app.undo
 
+import android.content.Context
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.core.data.ProjectWriter
 import io.github.pintofi.beanbook.core.data.WriteResult
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +33,7 @@ data class UndoOffer(
 class UndoController(
     private val writer: ProjectWriter,
     private val scope: CoroutineScope,
+    private val context: Context? = null,
 ) {
     private val _offer = MutableStateFlow<UndoOffer?>(null)
     val offer: StateFlow<UndoOffer?> = _offer.asStateFlow()
@@ -75,9 +78,10 @@ class UndoController(
         if (restore != null) {
             scope.launch {
                 _message.value = if (restore()) {
-                    "Undone: ${current.what}."
+                    context?.getString(R.string.undo_done, current.what) ?: "Undone: ${current.what}."
                 } else {
-                    "Not undone: it could not be put back, or something is there now."
+                    context?.getString(R.string.undo_failed_restore)
+                        ?: "Not undone: it could not be put back, or something is there now."
                 }
                 afterwards()
             }
@@ -85,9 +89,14 @@ class UndoController(
         }
         scope.launch {
             _message.value = when (val result = writer.undoIfLatest(current.projectId, current.txnId)) {
-                is WriteResult.Committed -> "Undone: ${current.what}."
-                is WriteResult.RolledBack -> "Not undone: ${result.reason}. Your ledger is unchanged."
-                is WriteResult.Refused -> "Not undone: ${result.reason}."
+                is WriteResult.Committed ->
+                    context?.getString(R.string.undo_done, current.what) ?: "Undone: ${current.what}."
+                is WriteResult.RolledBack ->
+                    context?.getString(R.string.undo_failed_unchanged, result.reason)
+                        ?: "Not undone: ${result.reason}. Your ledger is unchanged."
+                is WriteResult.Refused ->
+                    context?.getString(R.string.undo_failed_reason, result.reason)
+                        ?: "Not undone: ${result.reason}."
             }
             afterwards()
         }

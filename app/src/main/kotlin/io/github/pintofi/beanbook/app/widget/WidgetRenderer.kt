@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.widget.RemoteViews
 import io.github.pintofi.beanbook.app.MainActivity
 import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.labelRes
 import io.github.pintofi.beanbook.core.data.WidgetSnapshot
 import io.github.pintofi.beanbook.core.domain.Valuation
 import java.text.SimpleDateFormat
@@ -71,8 +72,9 @@ object WidgetRenderer {
             null
         }
         val shownCommodities = account?.let { option.commodities[it] }.orEmpty().sorted()
+        val metricTitle = metricLabel(context, metric)
         val label = listOfNotNull(
-            account?.substringAfterLast(':')?.let { "${metric.label} · $it" } ?: metric.label,
+            account?.substringAfterLast(':')?.let { "$metricTitle · $it" } ?: metricTitle,
             shownCommodities.joinToString(" ").takeIf { it.isNotEmpty() },
         ).joinToString(" · ")
         views.setTextViewText(R.id.widget_label, label)
@@ -84,7 +86,7 @@ object WidgetRenderer {
 
         if (snapshot == null) {
             views.setTextViewText(R.id.widget_value, "—")
-            views.setTextViewText(R.id.widget_footnote, "Open the app once to set this up.")
+            views.setTextViewText(R.id.widget_footnote, context.getString(R.string.widget_setup_footnote))
             return views
         }
 
@@ -98,7 +100,7 @@ object WidgetRenderer {
             when {
                 value == null -> "—"
                 redacted -> "•••"
-                else -> widgetFigure(value)
+                else -> localizedWidgetFigure(context, value)
             },
         )
 
@@ -110,8 +112,8 @@ object WidgetRenderer {
         val missing = metric == WidgetMetric.BALANCE && account != null && value == null
         views.setTextViewText(
             R.id.widget_footnote,
-            if (missing) "$account is not in this ledger any more."
-            else footnote(snapshot, nowEpochMs, redacted),
+            if (missing) context.getString(R.string.widget_account_missing, account)
+            else footnote(context, snapshot, nowEpochMs, redacted),
         )
         return views
     }
@@ -138,7 +140,7 @@ object WidgetRenderer {
         views.bindBasis(
             context, WidgetMetric.BALANCE.provider, widgetId, effectiveBasis(option, snapshot), palette, sizes,
         )
-        views.setTextViewText(R.id.widget_label, WidgetMetric.BALANCE.label)
+        views.setTextViewText(R.id.widget_label, metricLabel(context, WidgetMetric.BALANCE))
         views.setOnClickPendingIntent(
             R.id.widget_root,
             launchIntent(context, snapshot, WidgetMetric.BALANCE),
@@ -170,7 +172,7 @@ object WidgetRenderer {
         )
 
         if (snapshot == null) {
-            views.setTextViewText(R.id.widget_footnote, "Open the app once to set this up.")
+            views.setTextViewText(R.id.widget_footnote, context.getString(R.string.widget_setup_footnote))
             return views
         }
 
@@ -178,9 +180,9 @@ object WidgetRenderer {
         views.setTextViewText(
             R.id.widget_footnote,
             if (missing.isNotEmpty()) {
-                missing.joinToString(", ") + " is not in this ledger any more."
+                context.getString(R.string.widget_account_missing, missing.joinToString(", "))
             } else {
-                footnote(snapshot, nowEpochMs, redacted)
+                footnote(context, snapshot, nowEpochMs, redacted)
             },
         )
         return views
@@ -228,7 +230,7 @@ object WidgetRenderer {
             when {
                 value == null -> "—"
                 redacted -> "•••"
-                else -> widgetFigure(value)
+                else -> localizedWidgetFigure(context, value)
             },
         )
         row.setOnClickFillInIntent(R.id.row_root, Intent())
@@ -277,7 +279,8 @@ object WidgetRenderer {
             val id = basisViewId(basis)
             val on = basis == selected
             setFilterTint(basisBackgroundId(basis), palette) { if (on) it.segmentOn else it.segment }
-            setTextViewText(id, if (on) "\u2713 ${basis.label}" else basis.label)
+            val basisText = context.getString(basis.labelRes())
+            setTextViewText(id, if (on) "\u2713 $basisText" else basisText)
             setTextTint(id, palette) { if (on) it.segmentOnText else it.label }
             val intent = Intent(context, provider)
                 .setAction(MetricWidget.ACTION_BASIS)
@@ -367,15 +370,34 @@ object WidgetRenderer {
      * Order matters: a stale or broken ledger is said **first**, because the reason to read
      * this line at all is to find out whether to trust the number above it.
      */
-    private fun footnote(snapshot: WidgetSnapshot, nowEpochMs: Long, redacted: Boolean): String {
+    private fun metricLabel(context: Context, metric: WidgetMetric): String = when (metric) {
+        WidgetMetric.BALANCE -> context.getString(R.string.widget_balance_title)
+        WidgetMetric.NET_WORTH -> context.getString(R.string.net_worth)
+    }
+
+    private fun localizedWidgetFigure(context: Context, value: String): String {
+        val lines = value.lines().filter { it.isNotBlank() }
+        return if (lines.size <= WIDGET_FIGURE_LINES) {
+            lines.joinToString("\n")
+        } else {
+            lines.first() + "\n" + context.getString(R.string.widget_more_lines, lines.size - 1)
+        }
+    }
+
+    private fun footnote(
+        context: Context,
+        snapshot: WidgetSnapshot,
+        nowEpochMs: Long,
+        redacted: Boolean,
+    ): String {
         val time = SimpleDateFormat("d MMM HH:mm", Locale.getDefault())
             .format(Date(snapshot.generatedAtEpochMs))
         return when {
             !snapshot.clean ->
-                "${snapshot.projectTitle} has errors to review · $time"
+                context.getString(R.string.widget_footnote_errors, snapshot.projectTitle, time)
             snapshot.isStale(nowEpochMs) ->
-                "Out of date, from $time. Open the app to refresh."
-            redacted -> "Hidden · $time"
+                context.getString(R.string.widget_footnote_stale, time)
+            redacted -> context.getString(R.string.widget_footnote_hidden, time)
             else -> "${snapshot.projectTitle} · $time"
         }
     }

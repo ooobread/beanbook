@@ -25,7 +25,7 @@ internal fun MainActivity.backupUi(
     message = message,
     scheduleEnabled = scheduleEnabled,
     scheduleFolder = backupFolder,
-    lastRun = app.backupSettings.lastRun(),
+    lastRun = app.backupSettings.lastRun(this),
     rollbackPoints = app.backupController.rollbackPoints(activeId!!),
     onChooseRestoreFile = { backupReader.launch(arrayOf("application/octet-stream", "*/*")) },
     onAcceptRestore = { keys, clash ->

@@ -1,7 +1,9 @@
 package io.github.pintofi.beanbook.app.ui
 
 import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.labelRes
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.background
@@ -64,6 +66,7 @@ import io.github.pintofi.beanbook.app.ui.theme.readableMeasure
 import io.github.pintofi.beanbook.core.domain.AttentionItem
 import io.github.pintofi.beanbook.core.domain.CategorySpend
 import io.github.pintofi.beanbook.core.domain.HomeInsights
+import io.github.pintofi.beanbook.core.domain.JournalErrors
 import io.github.pintofi.beanbook.core.domain.Valuation
 import io.github.pintofi.beanbook.core.domain.JournalEntry
 import io.github.pintofi.beanbook.core.domain.LedgerFormat
@@ -175,7 +178,7 @@ fun HomeScreen(
             if (ledger == null) {
                 EmptyState(
                     title = stringResource(R.string.no_ledger_open),
-                    detail = "Open a ledger to see where it stands.",
+                    detail = stringResource(R.string.home_no_ledger_detail),
                     art = EmptyArt.SHEET,
                 )
                 return@Column
@@ -199,14 +202,15 @@ fun HomeScreen(
 
             if (current.cards.isEmpty()) {
                 Text(
-                    "Home is empty because every card is turned off. Choose what it shows below.",
+                    stringResource(R.string.home_all_cards_off),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
 
+            val chooseHomeCd = stringResource(R.string.home_choose_cd)
             OutlinedButton(
                 onClick = { customising = true },
-                modifier = Modifier.semantics { contentDescription = "Choose what Home shows" },
+                modifier = Modifier.semantics { contentDescription = chooseHomeCd },
             ) {
                 Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
                 Text(stringResource(R.string.customise_home))
@@ -261,6 +265,11 @@ private fun FiguresCard(
                 introduce = introduce,
             )
         } else {
+            val hiddenWord = stringResource(R.string.home_hidden_amount)
+            val netWorthSummary = headline.shown.joinToString(", ") {
+                if (hideAmounts) hiddenWord else ledger.format.format(it)
+            }
+            val netWorthCd = stringResource(R.string.home_net_worth_cd, netWorthSummary)
             Column(verticalArrangement = Arrangement.spacedBy(Measure.tight)) {
                 HeadlineFigure(
                     figures = headline,
@@ -268,13 +277,11 @@ private fun FiguresCard(
                     hideAmounts = hideAmounts,
                     onMore = onOpenBalances,
                     modifier = Modifier.semantics(mergeDescendants = false) {
-                        contentDescription = "Net worth: " + headline.shown.joinToString(", ") {
-                            if (hideAmounts) "hidden" else ledger.format.format(it)
-                        }
+                        contentDescription = netWorthCd
                     },
                 )
                 Text(
-                    "Net worth",
+                    stringResource(R.string.net_worth),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -283,12 +290,14 @@ private fun FiguresCard(
         Spacer(Modifier.height(Measure.snug))
         // The same three bases as Fava's top-right switch, and the same one Balances uses:
         // a figure on this page and its account on that one are always on the same basis.
+        val context = LocalContext.current
+        val valuationLabels = Valuation.entries.associateWith { stringResource(it.labelRes()) }
         ConnectedChoiceRow(
             options = Valuation.entries,
             selected = valuation,
             onSelect = onValuation,
-            label = { it.label },
-            describe = { "Show figures ${it.label}" },
+            label = { valuationLabels.getValue(it) },
+            describe = { context.getString(R.string.home_show_figures_cd, valuationLabels.getValue(it)) },
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(Measure.gap))
@@ -354,6 +363,7 @@ private fun FiguresCard(
  * A supporting figure's text: up to two commodities, one per line, and "+N more" -- the same
  * cap as the headline, narrower because a tile is half a page wide.
  */
+@Composable
 private fun shownHeadline(
     amounts: List<io.github.pintofi.beanbook.core.domain.Amount>,
     ledger: LedgerSnapshot,
@@ -367,7 +377,8 @@ private fun shownHeadline(
     if (capped.shown.isEmpty()) return "—"
     if (hideAmounts) return "•••"
     val lines = capped.shown.map { ledger.format.format(it) }
-    return (lines + listOfNotNull(capped.more.takeIf { it > 0 }?.let { "+$it more" })).joinToString("\n")
+    val moreLine = capped.more.takeIf { it > 0 }?.let { stringResource(R.string.home_more_count, it) }
+    return (lines + listOfNotNull(moreLine)).joinToString("\n")
 }
 
 /** How many commodities a supporting tile names before "+N more". */
@@ -433,9 +444,9 @@ private fun SpendingCard(
         HomeInsights.spending(ledger, layout.period, today, layout.categories, valuation)
     }
     RuledColumn {
-        LedgerHeading("Where the money went") {
+        LedgerHeading(stringResource(R.string.home_spending_title)) {
             Text(
-                layout.period.label,
+                stringResource(layout.period.labelRes()),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -443,7 +454,7 @@ private fun SpendingCard(
 
         if (report.isEmpty) {
             Text(
-                "Nothing spent in this period.",
+                stringResource(R.string.home_spending_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -480,17 +491,21 @@ private fun SpendingCard(
             // A caveat on the total, so it is a box of its own and not a line of small grey text.
             Notice(NoticeTone.QUIET, modifier = Modifier.padding(top = Measure.snug)) {
                 Text(
-                    "Not counted: spending in ${report.ignoredCurrencies.joinToString(", ")}.",
+                    stringResource(
+                        R.string.home_spending_not_counted,
+                        report.ignoredCurrencies.joinToString(", "),
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }
 
+        val openJournalCd = stringResource(R.string.home_open_journal_cd)
         OutlinedButton(
             onClick = onOpenJournal,
             modifier = Modifier
                 .padding(top = Measure.tight)
-                .semantics { contentDescription = "Open the Journal" },
+                .semantics { contentDescription = openJournalCd },
         ) { Text(stringResource(R.string.see_the_entries)) }
     }
 }
@@ -551,8 +566,9 @@ private fun CategoryRow(
                 val up = change.number.signum() > 0
                 val marks = LocalComfort.current.changeMarks
                 val arrow = if (marks == ChangeMarks.CLEAR) (if (up) "\u25B2 " else "\u25BC ") else ""
+                val signedAmount = arrow + (if (up) "+" else "") + money(change, format, hideAmounts)
                 Text(
-                    arrow + (if (up) "+" else "") + money(change, format, hideAmounts) + " against last period",
+                    stringResource(R.string.home_change_against_last, signedAmount),
                     style = MaterialTheme.typography.labelSmall,
                     // Spending more than last period is not an error, so it is not error red:
                     // it is the ledger's own negative colour, and the sign says which way.
@@ -565,6 +581,99 @@ private fun CategoryRow(
             }
         }
     }
+}
+
+@Composable
+private fun localizedAttentionItems(
+    ledger: LedgerSnapshot,
+    unfiledDocuments: Int,
+    brokenDocumentLinks: Int,
+    mirrorConflicts: Int,
+    githubConflicts: Int,
+): List<AttentionItem> {
+    val onEntries = remember(ledger.journal, ledger.errors) {
+        JournalErrors.attach(ledger.journal, ledger.errors)
+    }
+    val items = mutableListOf<AttentionItem>()
+    val errorCount = ledger.errors.size
+    if (errorCount > 0) {
+        items += AttentionItem(
+            headline = pluralStringResource(R.plurals.journal_errors_in_ledger, errorCount, errorCount),
+            detail = if (onEntries.isEmpty()) {
+                stringResource(R.string.home_attention_errors_none_on_entry)
+            } else {
+                stringResource(R.string.home_attention_errors_on_entries, onEntries.values.sumOf { it.size })
+            },
+            destination = AttentionItem.Destination.JOURNAL,
+        )
+    }
+    val failedExtensions = remember(ledger.extensionHealth) {
+        ledger.extensionHealth.filterValues { it != null }.keys.sorted()
+    }
+    if (failedExtensions.isNotEmpty()) {
+        val extNames = failedExtensions.joinToString(", ")
+        items += AttentionItem(
+            headline = pluralStringResource(
+                R.plurals.home_attention_extensions,
+                failedExtensions.size,
+                failedExtensions.size,
+            ),
+            detail = stringResource(
+                if (failedExtensions.size == 1) {
+                    R.string.home_attention_extensions_detail_one
+                } else {
+                    R.string.home_attention_extensions_detail_other
+                },
+                extNames,
+            ),
+            destination = AttentionItem.Destination.PLUGINS,
+        )
+    }
+    if (brokenDocumentLinks > 0) {
+        items += AttentionItem(
+            headline = pluralStringResource(
+                R.plurals.home_attention_broken_docs,
+                brokenDocumentLinks,
+                brokenDocumentLinks,
+            ),
+            detail = stringResource(R.string.home_attention_broken_docs_detail),
+            destination = AttentionItem.Destination.DOCUMENTS,
+        )
+    }
+    if (unfiledDocuments > 0) {
+        items += AttentionItem(
+            headline = pluralStringResource(
+                R.plurals.home_attention_unfiled_docs,
+                unfiledDocuments,
+                unfiledDocuments,
+            ),
+            detail = stringResource(R.string.home_attention_unfiled_docs_detail),
+            destination = AttentionItem.Destination.DOCUMENTS,
+        )
+    }
+    if (mirrorConflicts > 0) {
+        items += AttentionItem(
+            headline = pluralStringResource(
+                R.plurals.home_attention_mirror,
+                mirrorConflicts,
+                mirrorConflicts,
+            ),
+            detail = stringResource(R.string.home_attention_mirror_detail),
+            destination = AttentionItem.Destination.MIRROR,
+        )
+    }
+    if (githubConflicts > 0) {
+        items += AttentionItem(
+            headline = pluralStringResource(
+                R.plurals.home_attention_github,
+                githubConflicts,
+                githubConflicts,
+            ),
+            detail = stringResource(R.string.home_attention_github_detail),
+            destination = AttentionItem.Destination.GITHUB_SYNC,
+        )
+    }
+    return items
 }
 
 /** Everything that needs a person, from the four screens it used to be scattered across. */
@@ -582,9 +691,13 @@ private fun AttentionCard(
     onOpenGitHubSync: () -> Unit,
     onOpenPlugins: () -> Unit,
 ) {
-    val items = remember(ledger, unfiledDocuments, brokenDocumentLinks, mirrorConflicts, githubConflicts) {
-        HomeInsights.attention(ledger, unfiledDocuments, brokenDocumentLinks, mirrorConflicts, githubConflicts)
-    }
+    val items = localizedAttentionItems(
+        ledger,
+        unfiledDocuments,
+        brokenDocumentLinks,
+        mirrorConflicts,
+        githubConflicts,
+    )
     // This is the app talking about the ledger rather than the ledger showing itself, so it
     // is a notice: rounded and tinted where the data around it is square and on paper. When
     // there is nothing to say it stays on the page as a ruled line, because a tinted panel
@@ -600,11 +713,11 @@ private fun AttentionCard(
     ) { shown ->
     if (shown.isEmpty()) {
         RuledColumn {
-            LedgerHeading("Needs attention")
+            LedgerHeading(stringResource(R.string.home_attention_title))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StampMark(LedgerMark.CLEARED)
                 Text(
-                    "Nothing. The ledger has no errors, and every document is linked.",
+                    stringResource(R.string.home_attention_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = Measure.gap).weight(1f),
@@ -624,7 +737,7 @@ private fun AttentionCard(
     // the alarm, so one ordinary error no longer turns a third of Home red.
     Notice(NoticeTone.QUIET) {
         Text(
-            "Needs attention",
+            stringResource(R.string.home_attention_title),
             style = MaterialTheme.typography.titleSmallEmphasized,
             color = MaterialTheme.colorScheme.error,
         )
@@ -680,7 +793,7 @@ private fun PendingCard(
     val pending = remember(ledger) { HomeInsights.pending(ledger) }
     val total = remember(ledger) { HomeInsights.pendingCount(ledger) }
     RuledColumn {
-        LedgerHeading("Uncleared and pending") {
+        LedgerHeading(stringResource(R.string.home_pending_title)) {
             if (pending.isNotEmpty()) {
                 Text(
                     "$total",
@@ -691,7 +804,7 @@ private fun PendingCard(
         }
         if (pending.isEmpty()) {
             Text(
-                "Nothing is waiting. Every entry is cleared.",
+                stringResource(R.string.home_pending_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -704,7 +817,7 @@ private fun PendingCard(
         LedgerHairline()
         if (total > pending.size) {
             Text(
-                "${total - pending.size} more are pending.",
+                stringResource(R.string.home_pending_more, total - pending.size),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = Measure.snug),
@@ -750,11 +863,11 @@ private fun CustomiseHomeSheet(
             verticalArrangement = Arrangement.spacedBy(Measure.snug),
         ) {
             Text(
-                "What Home shows",
+                stringResource(R.string.home_customise_title),
                 style = MaterialTheme.typography.titleLargeEmphasized,
                 modifier = Modifier.semantics { heading() },
             )
-            FolioHeading("Cards, in order")
+            FolioHeading(stringResource(R.string.home_cards_in_order))
             // Enabled cards first, in their order, then the ones that are off: the list is
             // what the screen will look like, read top to bottom.
             val ordered = cards + HomeCard.entries.filterNot { it in cards }
@@ -762,27 +875,30 @@ private fun CustomiseHomeSheet(
                 ordered.forEach { card ->
                     item {
                         val on = card in cards
+                        val cardLabel = stringResource(card.labelRes())
+                        val moveUpCd = stringResource(R.string.home_move_card_up_cd, cardLabel)
+                        val moveDownCd = stringResource(R.string.home_move_card_down_cd, cardLabel)
                         FolioCheckRow(
-                            title = card.label,
-                            detail = card.description,
+                            title = cardLabel,
+                            detail = stringResource(card.detailRes()),
                             checked = on,
                             onCheckedChange = { checked ->
                                 cards = if (checked) cards + card else cards - card
                             },
-                            describe = "Show ${card.label}",
+                            describe = stringResource(R.string.home_show_card_cd, cardLabel),
                             trailing = if (on) {
                                 {
                                     val at = cards.indexOf(card)
                                     IconButton(
                                         onClick = { cards = cards.swap(at, at - 1) },
                                         enabled = at > 0,
-                                        modifier = Modifier.semantics { contentDescription = "Move ${card.label} up" },
+                                        modifier = Modifier.semantics { contentDescription = moveUpCd },
                                     ) { Icon(Icons.Filled.ArrowUpward, contentDescription = null) }
                                     IconButton(
                                         onClick = { cards = cards.swap(at, at + 1) },
                                         enabled = at < cards.lastIndex,
                                         modifier = Modifier.semantics {
-                                            contentDescription = "Move ${card.label} down"
+                                            contentDescription = moveDownCd
                                         },
                                     ) { Icon(Icons.Filled.ArrowDownward, contentDescription = null) }
                                 }
@@ -795,7 +911,12 @@ private fun CustomiseHomeSheet(
             }
 
             if (HomeCard.SPENDING in cards) {
-                FolioHeading("Where the money went")
+                val periodShortLabels = SpendingPeriod.entries.associateWith { stringResource(it.shortLabelRes()) }
+                val periodFullLabels = SpendingPeriod.entries.associateWith { stringResource(it.labelRes()) }
+                val fewerCd = stringResource(R.string.home_fewer_categories_cd)
+                val moreCd = stringResource(R.string.home_more_categories_cd)
+                val categoriesCountCd = stringResource(R.string.home_categories_count_cd, categories)
+                FolioHeading(stringResource(R.string.home_spending_title))
                 FolioGroup {
                     item {
                         FolioBody {
@@ -807,8 +928,8 @@ private fun CustomiseHomeSheet(
                                 options = SpendingPeriod.entries,
                                 selected = period,
                                 onSelect = { period = it },
-                                label = { it.shortLabel },
-                                describe = { it.label },
+                                label = { periodShortLabels.getValue(it) },
+                                describe = { periodFullLabels.getValue(it) },
                                 maxLines = 1,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -825,7 +946,7 @@ private fun CustomiseHomeSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "Categories shown",
+                                stringResource(R.string.home_categories_shown),
                                 style = MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.weight(1f),
                             )
@@ -834,13 +955,13 @@ private fun CustomiseHomeSheet(
                                     categories = (categories - 1).coerceAtLeast(HomePreferences.MIN_CATEGORIES)
                                 },
                                 enabled = categories > HomePreferences.MIN_CATEGORIES,
-                                modifier = Modifier.semantics { contentDescription = "Show fewer categories" },
+                                modifier = Modifier.semantics { contentDescription = fewerCd },
                             ) { Icon(Icons.Filled.Remove, contentDescription = null) }
                             Text(
                                 "$categories",
                                 style = LedgerType.row,
                                 modifier = Modifier.semantics {
-                                    contentDescription = "$categories categories shown"
+                                    contentDescription = categoriesCountCd
                                 },
                             )
                             IconButton(
@@ -848,7 +969,7 @@ private fun CustomiseHomeSheet(
                                     categories = (categories + 1).coerceAtMost(HomePreferences.MAX_CATEGORIES)
                                 },
                                 enabled = categories < HomePreferences.MAX_CATEGORIES,
-                                modifier = Modifier.semantics { contentDescription = "Show more categories" },
+                                modifier = Modifier.semantics { contentDescription = moreCd },
                             ) { Icon(Icons.Filled.Add, contentDescription = null) }
                         }
                     }
@@ -862,6 +983,7 @@ private fun CustomiseHomeSheet(
                 }
             }
 
+            val saveShowsCd = stringResource(R.string.home_save_shows_cd)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -881,7 +1003,7 @@ private fun CustomiseHomeSheet(
                         )
                         onDismiss()
                     },
-                    modifier = Modifier.semantics { contentDescription = "Save what Home shows" },
+                    modifier = Modifier.semantics { contentDescription = saveShowsCd },
                 ) { Text(stringResource(R.string.save)) }
             }
         }
@@ -903,6 +1025,7 @@ private fun money(
     hideAmounts: Boolean,
 ): String = if (hideAmounts) "•••" else format.format(amount)
 
+@Composable
 private fun changeLine(
     total: io.github.pintofi.beanbook.core.domain.Amount,
     previous: io.github.pintofi.beanbook.core.domain.Amount,
@@ -911,19 +1034,26 @@ private fun changeLine(
     period: SpendingPeriod,
 ): String {
     val difference = total.number.subtract(previous.number)
-    val against = when (period) {
-        SpendingPeriod.THIS_MONTH -> "last month"
-        SpendingPeriod.LAST_30_DAYS -> "the 30 days before"
-        SpendingPeriod.THIS_YEAR -> "last year"
-    }
-    if (difference.signum() == 0) return "The same as $against."
-    val word = if (difference.signum() > 0) "more than" else "less than"
+    val against = stringResource(
+        when (period) {
+            SpendingPeriod.THIS_MONTH -> R.string.spending_against_last_month
+            SpendingPeriod.LAST_30_DAYS -> R.string.spending_against_prev_30_days
+            SpendingPeriod.THIS_YEAR -> R.string.spending_against_last_year
+        },
+    )
+    if (difference.signum() == 0) return stringResource(R.string.spending_same_as, against)
     val shown = money(
         io.github.pintofi.beanbook.core.domain.Amount(difference.abs(), total.currency),
         format,
         hideAmounts,
     )
-    return "$shown $word $against, which was ${money(previous, format, hideAmounts)}."
+    val previousShown = money(previous, format, hideAmounts)
+    return stringResource(
+        if (difference.signum() > 0) R.string.spending_more_than else R.string.spending_less_than,
+        shown,
+        against,
+        previousShown,
+    )
 }
 
 /** What the file's own flag says about an entry, in the app's mark vocabulary. */
@@ -955,11 +1085,12 @@ private fun EntryRow(
         // on its own home screen.
         else -> format.format(amount)
     }
+    val descriptionText = entry.description.ifBlank { noDescriptionText() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button) { onOpen(entry) }
-            .semantics { contentDescription = "${entry.date}, ${entry.description}" }
+            .semantics { contentDescription = "${entry.date}, $descriptionText" }
             .heightIn(min = Measure.rowMinHeight)
             .padding(vertical = Measure.snug),
         verticalAlignment = Alignment.CenterVertically,
@@ -967,7 +1098,7 @@ private fun EntryRow(
         StampMark(mark, flag = entry.flag, modifier = Modifier.padding(end = Measure.gap))
         Column(Modifier.weight(1f).padding(end = Measure.snug)) {
             Text(
-                entry.description.ifBlank { NO_DESCRIPTION },
+                descriptionText,
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

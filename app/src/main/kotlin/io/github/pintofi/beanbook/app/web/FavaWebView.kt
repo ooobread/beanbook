@@ -156,11 +156,7 @@ class AllowlistWebViewClient(
         error: SslError,
     ) {
         handler.cancel()
-        onLoadProblem(
-            "The server's certificate could not be verified (${describe(error)}), so " +
-                "nothing was loaded. There is no way past this: a certificate that does " +
-                "not check out can mean something is between you and your server.",
-        )
+        onLoadProblem(view.context.getString(R.string.webview_ssl_error, describe(view.context, error)))
     }
 
     /**
@@ -186,17 +182,19 @@ class AllowlistWebViewClient(
         // Not reported yet: onPageFinished decides, after a retry or two, so the person sees
         // the loading cover and not a browser error page.
         failedUrl = request.url.toString()
-        failedMessage = "The server could not be reached (${error.description})."
+        failedMessage = view.context.getString(R.string.webview_server_unreachable, error.description.toString())
     }
 
-    private fun describe(error: SslError): String = when (error.primaryError) {
-        SslError.SSL_UNTRUSTED -> "the certificate was not issued by an authority this device trusts"
-        SslError.SSL_EXPIRED -> "the certificate has expired"
-        SslError.SSL_IDMISMATCH -> "the certificate is for a different server name"
-        SslError.SSL_NOTYETVALID -> "the certificate is not valid yet"
-        SslError.SSL_DATE_INVALID -> "the certificate's dates are not valid"
-        else -> "the certificate was rejected"
-    }
+    private fun describe(context: android.content.Context, error: SslError): String = context.getString(
+        when (error.primaryError) {
+            SslError.SSL_UNTRUSTED -> R.string.webview_ssl_untrusted
+            SslError.SSL_EXPIRED -> R.string.webview_ssl_expired
+            SslError.SSL_IDMISMATCH -> R.string.webview_ssl_idmismatch
+            SslError.SSL_NOTYETVALID -> R.string.webview_ssl_not_yet_valid
+            SslError.SSL_DATE_INVALID -> R.string.webview_ssl_date_invalid
+            else -> R.string.webview_ssl_rejected
+        },
+    )
 
     override fun onReceivedHttpError(
         view: WebView,
@@ -209,7 +207,7 @@ class AllowlistWebViewClient(
         val status = errorResponse.statusCode
         if (status == 401 || status == 403 || status >= 500) {
             failedUrl = request.url.toString()
-            failedMessage = "Reports answered with an error ($status)."
+            failedMessage = view.context.getString(R.string.webview_http_error, status)
         }
     }
 
@@ -478,10 +476,7 @@ fun FavaWebView(
                             rebuilds.intValue += 1
                             // A server the user hosts has no retry of its own to fall back on.
                             if (retained == null) {
-                                onLoadProblem(
-                                    "The report view was closed by Android, usually to free memory. " +
-                                        "Open Reports again.",
-                                )
+                                onLoadProblem(context.getString(R.string.webview_renderer_gone))
                             }
                         },
                         // The local server is retried; a server the user hosts is reported at once.
@@ -576,7 +571,7 @@ private fun ReportLoading() {
         // Still when animations are off (LedgerProgressRule).
         io.github.pintofi.beanbook.app.ui.LedgerProgressRule()
         androidx.compose.material3.Text(
-            "Drawing the report…",
+            stringResource(R.string.webview_drawing_report),
             style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
             color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -645,7 +640,7 @@ private fun androidx.compose.foundation.layout.BoxScope.ReportWorking(busy: Bool
                     color = androidx.compose.material3.MaterialTheme.colorScheme.inverseOnSurface,
                 )
                 androidx.compose.material3.Text(
-                    "Drawing the report…",
+                    stringResource(R.string.webview_drawing_report),
                     style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
                 )
             }

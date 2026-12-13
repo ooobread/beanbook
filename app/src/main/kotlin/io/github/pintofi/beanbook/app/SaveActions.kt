@@ -1,5 +1,6 @@
 package io.github.pintofi.beanbook.app
 
+import android.content.Context
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
@@ -80,14 +81,16 @@ internal fun MainActivity.saveText(
     // In the application's scope and kept alive until written: tapping Save and then
     // leaving the app, or turning the screen off, must still save the entry.
     app.workScope.launch {
-        saveMessage = "Saving…"
+        saveMessage = getString(R.string.keep_errors_saving)
         val file = target
         val result = io.github.pintofi.beanbook.app.work.KeepWorking.around(
             this@saveText,
-            "Saving to ${file.name}",
+            getString(R.string.saving_to_file, file.name),
             // A saved entry shows up in the Journal; a directive from the Accounts page stays where it is.
             page = if (operation in ENTRY_OPERATIONS) OpenPage.JOURNAL else null,
-            onUnprotected = { saveMessage = io.github.pintofi.beanbook.app.work.KeepWorking.KEEP_OPEN },
+            onUnprotected = {
+                saveMessage = io.github.pintofi.beanbook.app.work.KeepWorking.keepOpen(this@saveText)
+            },
         ) {
             app.writer.append(projectId, file, text, operation = operation)
         }
@@ -99,7 +102,7 @@ internal fun MainActivity.saveText(
                 clearEntryDraft(app, projectId)
                 onCommitted()
             }
-            app.undo.offerFor(projectId, result, "saved the entry")
+            app.undo.offerFor(projectId, result, getString(R.string.undo_saved_entry))
         } else if (result is io.github.pintofi.beanbook.core.data.WriteResult.Committed && undoWhat != null) {
             app.undo.offerFor(projectId, result, undoWhat)
         }
@@ -118,14 +121,12 @@ internal fun MainActivity.saveText(
                         clearEntryDraft(app, projectId)
                         onCommitted()
                     }
-                    app.undo.offerFor(projectId, kept, "saved the entry with errors")
+                    app.undo.offerFor(projectId, kept, getString(R.string.undo_saved_entry_errors))
                 } else if (undoWhat != null) {
-                    app.undo.offerFor(projectId, kept, "$undoWhat, with errors")
+                    app.undo.offerFor(projectId, kept, getString(R.string.undo_what_with_errors, undoWhat))
                 }
-                onResult(
-                    "Saved with ${kept.warnings.size} ${if (kept.warnings.size == 1) "error" else "errors"} " +
-                        "to review.",
-                )
+                val count = kept.warnings.size
+                onResult(resources.getQuantityString(R.plurals.saved_with_errors_review, count, count))
                 app.workScope.launch {
                     if (reload) app.ledgerState.load(ledgerPath)
                     app.mirror.syncAfterCommit(projectId)
@@ -135,13 +136,20 @@ internal fun MainActivity.saveText(
         onResult(
             when (result) {
                 is io.github.pintofi.beanbook.core.data.WriteResult.Committed ->
-                    if (result.warnings.isEmpty()) "Saved."
-                    else if (result.warnings.size == 1) "Saved. The ledger has 1 error to review."
-                    else "Saved. The ledger has ${result.warnings.size} errors to review."
+                    if (result.warnings.isEmpty()) {
+                        getString(R.string.saved_plain)
+                    } else {
+                        val n = result.warnings.size
+                        resources.getQuantityString(R.plurals.saved_ledger_has_errors, n, n)
+                    }
                 is io.github.pintofi.beanbook.core.data.WriteResult.RolledBack ->
-                    "Not saved: ${result.reason}${named(result.errors)}. Your ledger is unchanged."
+                    getString(
+                        R.string.not_saved_rolled_back,
+                        result.reason,
+                        named(this@saveText, result.errors),
+                    )
                 is io.github.pintofi.beanbook.core.data.WriteResult.Refused ->
-                    "Not saved: ${result.reason}"
+                    getString(R.string.not_saved_reason, result.reason)
             },
         )
         // Re-read so the journal and balances show the new entry, then mirror: a pass
@@ -153,10 +161,14 @@ internal fun MainActivity.saveText(
 
 
 /** The first two errors by name, so a refusal says what is wrong and not only how many. */
-private fun named(errors: List<String>): String {
+private fun named(context: Context, errors: List<String>): String {
     val shown = errors.map { it.trim() }.filter { it.isNotEmpty() }.take(2)
     if (shown.isEmpty()) return ""
-    val more = if (errors.size > shown.size) " (and ${errors.size - shown.size} more)" else ""
+    val more = if (errors.size > shown.size) {
+        context.getString(R.string.named_errors_more, errors.size - shown.size)
+    } else {
+        ""
+    }
     return ": " + shown.joinToString("; ") + more
 }
 
@@ -170,10 +182,39 @@ internal fun accountSaveMessage(draft: io.github.pintofi.beanbook.core.domain.Di
     }
 }
 
+/** Localised variant of [accountSaveMessage] for Android UI. */
+internal fun accountSaveMessage(
+    context: Context,
+    draft: io.github.pintofi.beanbook.core.domain.DirectiveDraft,
+    result: String,
+): String {
+    val savedPrefix = context.getString(R.string.saved_prefix)
+    if (!result.startsWith("Saved") && !result.startsWith(savedPrefix)) return result
+    return when (draft) {
+        is io.github.pintofi.beanbook.core.domain.DirectiveDraft.Open ->
+            context.getString(R.string.account_opened_msg, draft.account)
+        is io.github.pintofi.beanbook.core.domain.DirectiveDraft.Close ->
+            context.getString(R.string.account_closed_msg, draft.account)
+        else -> result
+    }
+}
+
 /** What the Undo bar says after an account was opened or closed: "Opened Assets:Bank." Null for any other draft. */
 internal fun accountUndoWhat(draft: io.github.pintofi.beanbook.core.domain.DirectiveDraft): String? = when (draft) {
     is io.github.pintofi.beanbook.core.domain.DirectiveDraft.Open -> "opened ${draft.account}"
     is io.github.pintofi.beanbook.core.domain.DirectiveDraft.Close -> "closed ${draft.account}"
+    else -> null
+}
+
+/** Localised variant of [accountUndoWhat] for Android UI. */
+internal fun accountUndoWhat(
+    context: Context,
+    draft: io.github.pintofi.beanbook.core.domain.DirectiveDraft,
+): String? = when (draft) {
+    is io.github.pintofi.beanbook.core.domain.DirectiveDraft.Open ->
+        context.getString(R.string.undo_opened_account, draft.account)
+    is io.github.pintofi.beanbook.core.domain.DirectiveDraft.Close ->
+        context.getString(R.string.undo_closed_account, draft.account)
     else -> null
 }
 
@@ -196,8 +237,8 @@ internal fun MainActivity.writeAccountDirective(
             draft.render(currencyColumnOf(ledger)),
             OPEN_ACCOUNT_OPERATION,
             target = target,
-            undoWhat = accountUndoWhat(draft),
-            onResult = { saveMessage = accountSaveMessage(draft, it) },
+            undoWhat = accountUndoWhat(this@writeAccountDirective, draft),
+            onResult = { saveMessage = accountSaveMessage(this@writeAccountDirective, draft, it) },
         )
     }
 }

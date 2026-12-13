@@ -49,6 +49,7 @@ fun EntryEditDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.edit_this_entry)) },
         text = {
+            val textCd = stringResource(R.string.entry_edit_text_cd)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = text,
@@ -61,11 +62,11 @@ fun EntryEditDialog(
                         .fillMaxWidth()
                         .heightIn(min = 160.dp)
                         .semantics {
-                            contentDescription = "The text of this entry, as it is written in your ledger file"
+                            contentDescription = textCd
                         },
                 )
                 Text(
-                    "Saved only if Beancount still accepts the file.",
+                    stringResource(R.string.entry_edit_text_note),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

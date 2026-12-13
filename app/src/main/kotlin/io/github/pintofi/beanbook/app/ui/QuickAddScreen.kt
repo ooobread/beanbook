@@ -395,12 +395,16 @@ fun QuickAddScreen(
     var savedPreview by remember { mutableStateOf<String?>(null) }
     var retryable by remember { mutableStateOf(false) }
     LaunchedEffect(saveState) {
-        if (saving != null && saveState != null && !saveState.startsWith("Saving")) {
-            savedPreview = if (saveState.startsWith("Saved")) saving?.preview else null
+        val inProgress = saveState != null &&
+            (saveState.startsWith("Saving") || saveState.startsWith("正在保存"))
+        val saved = saveState != null &&
+            (saveState.startsWith("Saved") || saveState.startsWith("已保存"))
+        if (saving != null && saveState != null && !inProgress) {
+            savedPreview = if (saved) saving?.preview else null
             saving = null
             // A save that did not happen can be tried again as it stands. The duplicate
             // guard below is for a save that *did* (invariant 6).
-            retryable = !saveState.startsWith("Saved")
+            retryable = !saved
         }
     }
 
@@ -419,7 +423,7 @@ fun QuickAddScreen(
     // Pages photographed, or files attached, and not yet filed: filed by
     // saving the entry.
     val documentAccount = rows.firstOrNull { it.account.isNotBlank() }?.account.orEmpty()
-    val documentsWord = documentsLabel(pageCount, attachedFiles.size)
+    val documentsWord = localizedDocumentsLabel(pageCount, attachedFiles.size)
 
     // The form scrolls; its save area does not (FormSaveBar).
     Column(modifier = modifier.fillMaxSize()) {
@@ -584,6 +588,8 @@ fun QuickAddScreen(
             }
 
             vocabulary.lastEntryFor(payee.trim())?.let { last ->
+                val lastLeaf = last.postings.firstOrNull()?.account?.substringAfterLast(':').orEmpty()
+                val reuseCd = stringResource(R.string.quick_add_use_last_cd, payee.trim())
                 AssistChip(
                     onClick = {
                         reuseScope.launch {
@@ -591,9 +597,9 @@ fun QuickAddScreen(
                             if (written != null) reuseAsWritten(written) else reuseFromEntry(last)
                         }
                     },
-                    label = { Text("Use last: ${last.postings.firstOrNull()?.account?.substringAfterLast(':')}") },
+                    label = { Text(stringResource(R.string.quick_add_use_last, lastLeaf)) },
                     modifier = Modifier.semantics {
-                        contentDescription = "Reuse the last entry for ${payee.trim()}"
+                        contentDescription = reuseCd
                     },
                 )
             }
@@ -618,40 +624,54 @@ fun QuickAddScreen(
                 verticalArrangement = Arrangement.spacedBy(Measure.snug),
             ) {
                 SmallAction(
-                    text = if (tagRows.isEmpty()) "Tag" else "Another tag",
+                    text = stringResource(
+                        if (tagRows.isEmpty()) R.string.quick_add_tag else R.string.quick_add_another_tag,
+                    ),
                     icon = Icons.Filled.Tag,
-                    describe = "Add a tag to this transaction",
+                    describe = stringResource(R.string.quick_add_tag_cd),
                     onClick = { tagRows.add(WordRow()) },
                 )
                 SmallAction(
-                    text = if (linkRows.isEmpty()) "Link" else "Another link",
+                    text = stringResource(
+                        if (linkRows.isEmpty()) R.string.quick_add_link else R.string.quick_add_another_link,
+                    ),
                     icon = Icons.Filled.Link,
-                    describe = "Add a link to this transaction",
+                    describe = stringResource(R.string.quick_add_link_cd),
                     onClick = { linkRows.add(WordRow()) },
                 )
                 SmallAction(
-                    text = if (metaRows.isEmpty()) "Detail" else "Another detail",
+                    text = stringResource(
+                        if (metaRows.isEmpty()) R.string.quick_add_detail else R.string.quick_add_another_detail,
+                    ),
                     icon = Icons.AutoMirrored.Filled.Notes,
-                    describe = if (metaRows.isEmpty()) {
-                        "Add a detail to this transaction"
-                    } else {
-                        "Add another detail to this transaction"
-                    },
+                    describe = stringResource(
+                        if (metaRows.isEmpty()) {
+                            R.string.quick_add_detail_cd
+                        } else {
+                            R.string.quick_add_another_detail_cd
+                        },
+                    ),
                     onClick = { metaRows.add(MetadataRow()) },
                 )
                 if (sharedNote?.onMakeRule != null && !ruleMade) {
                     SmallAction(
                         text = stringResource(R.string.share_rule_make),
                         icon = Icons.AutoMirrored.Filled.Rule,
-                        describe = "Make a rule from this shared message",
+                        describe = stringResource(R.string.quick_add_make_rule_cd),
                         onClick = { ruleOpen = true },
                     )
                 }
                 if (capture != null) {
                     SmallAction(
-                        text = if (attachedFiles.isEmpty()) "Attach file" else "Another file",
+                        text = stringResource(
+                            if (attachedFiles.isEmpty()) {
+                                R.string.quick_add_attach_file
+                            } else {
+                                R.string.quick_add_another_file
+                            },
+                        ),
                         icon = Icons.Filled.AttachFile,
-                        describe = "Attach a file to this transaction",
+                        describe = stringResource(R.string.quick_add_attach_file_cd),
                         onClick = { pickFile.launch(arrayOf("application/pdf", "image/*")) },
                     )
                 }
@@ -659,7 +679,7 @@ fun QuickAddScreen(
                     SmallAction(
                         text = stringResource(R.string.scan_document),
                         icon = Icons.Filled.PhotoCamera,
-                        describe = "Scan a document for this transaction",
+                        describe = stringResource(R.string.quick_add_scan_cd),
                         onClick = {
                             if (cameraAllowed) {
                                 capture.onStartScanning()
@@ -689,10 +709,13 @@ fun QuickAddScreen(
                     },
                 )
             }
+            val tagWord = stringResource(R.string.quick_add_tag)
+            val linkWord = stringResource(R.string.quick_add_link)
+            val transactionNoun = stringResource(R.string.quick_add_transaction_noun)
             if (tagRows.isNotEmpty()) {
                 WordEditor(
                     rows = tagRows,
-                    kind = "Tag",
+                    kind = tagWord,
                     sigil = "#",
                     suggestions = vocabulary.tags,
                 )
@@ -700,7 +723,7 @@ fun QuickAddScreen(
             if (linkRows.isNotEmpty()) {
                 WordEditor(
                     rows = linkRows,
-                    kind = "Link",
+                    kind = linkWord,
                     sigil = "^",
                     suggestions = vocabulary.links,
                 )
@@ -708,7 +731,7 @@ fun QuickAddScreen(
             MetadataEditor(
                 rows = metaRows,
                 label = stringResource(R.string.these_details_are_about_the_whole_transa),
-                describe = { "transaction" },
+                describe = { transactionNoun },
             )
             if (capture != null && hasDocuments) {
                 AttachDocumentSection(
@@ -722,7 +745,7 @@ fun QuickAddScreen(
         FormGap()
 
         // ---- The postings ---------------------------------------------------------------
-        LedgerHeading("Postings")
+        LedgerHeading(stringResource(R.string.quick_add_postings_heading))
         // The same list for every posting: ranked by use and by the payee, and without the accounts
         // closed before the entry's date, as Fava's entry form offers them.
         val accountOptions = remember(vocabulary, date, payee) { vocabulary.accountsFor(date.trim(), payee) }
@@ -742,7 +765,7 @@ fun QuickAddScreen(
             }
             SmallAction(
                 text = stringResource(R.string.add_posting),
-                describe = "Add another posting",
+                describe = stringResource(R.string.quick_add_add_posting_cd),
                 onClick = { rows.add(PostingRow()) },
             )
         }
@@ -758,8 +781,10 @@ fun QuickAddScreen(
                     // The residual is what the written postings add up to; the posting left
                     // blank receives its opposite, which is the figure the sentence names
                     // (-300.00 on one side must put 300.00 on the other, not -300.00).
-                    text = "Beancount will put ${inferred.joinToString(", ") { format.format(it) }} " +
-                        "on the posting with no amount.",
+                    text = stringResource(
+                        R.string.quick_add_inferred_note,
+                        inferred.joinToString(", ") { format.format(it) },
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -774,16 +799,21 @@ fun QuickAddScreen(
                 problemsInView.bringIntoView()
             }
         }
+        val shownProblemTexts = if (dirty || form.saveAttempted) {
+            form.shownUnreadableAmountInputs().map { localizedUnreadableAmount(it) } +
+                shownProblems.map { it.localized() }
+        } else {
+            emptyList()
+        }
         FormProblems(
-            problems = if (dirty || form.saveAttempted) {
-                form.shownUnreadableAmounts() + shownProblems.map { it.describe() }
-            } else emptyList(),
+            problems = shownProblemTexts,
             actions = {
             // Only a name the app would write: the reader takes more than Beancount's account rule does.
             val unopened = shownProblems.filterIsInstance<DraftProblem.UnknownAccount>().map { it.account }.distinct()
                 .filter { io.github.pintofi.beanbook.core.domain.AccountName.problems(it, names).isEmpty() }
             if (onOpenAccount != null && (dirty || form.saveAttempted)) {
                 unopened.forEach { account ->
+                    val openAccountCd = stringResource(R.string.quick_add_open_account_cd, account)
                     androidx.compose.material3.OutlinedButton(
                         onClick = {
                             // Opened on the entry's own date, or today when that is later: an account
@@ -797,8 +827,8 @@ fun QuickAddScreen(
                                 ),
                             )
                         },
-                        modifier = Modifier.semantics { contentDescription = "Open the account $account" },
-                    ) { Text("Open $account") }
+                        modifier = Modifier.semantics { contentDescription = openAccountCd },
+                    ) { Text(stringResource(R.string.quick_add_open_account_btn, account)) }
                 }
             }
             },
@@ -809,8 +839,9 @@ fun QuickAddScreen(
 
         // The promise the form makes, and the one moment in it that looks like the file: the
         // lines about to be written, in the source face, hung from the app's rule.
+        val previewCd = stringResource(R.string.quick_add_preview_cd)
         RuledColumn {
-            LedgerHeading("Will be written as")
+            LedgerHeading(stringResource(R.string.quick_add_will_write_heading))
             Text(
                 // The entry, with the `document:` line its attachments will carry. No separate
                 // `document` directive: an attachment belongs to this entry.
@@ -835,11 +866,13 @@ fun QuickAddScreen(
                     )
                     .horizontalScroll(rememberScrollState())
                     .padding(Measure.indent)
-                    .semantics { contentDescription = "Preview of the entry to be saved" },
+                    .semantics { contentDescription = previewCd },
             )
         }
 
         // Secondary actions stay with the form; Save is on the bar below it.
+        val saveTemplateCd = stringResource(R.string.quick_add_save_template_cd)
+        val editAsTextCd = stringResource(R.string.quick_add_edit_text_cd)
         androidx.compose.foundation.layout.FlowRow(
             modifier = Modifier.padding(top = Measure.snug),
             horizontalArrangement = Arrangement.spacedBy(Measure.snug),
@@ -848,7 +881,7 @@ fun QuickAddScreen(
             OutlinedButton(
                 onClick = { namingTemplate = true },
                 enabled = rows.any { it.account.isNotBlank() },
-                modifier = Modifier.semantics { contentDescription = "Save this entry as a template" },
+                modifier = Modifier.semantics { contentDescription = saveTemplateCd },
             ) { Text(stringResource(R.string.save_as_template)) }
 
             // The text editor is still there for an entry being edited: for a layout of one's
@@ -856,7 +889,7 @@ fun QuickAddScreen(
             editing?.let { session ->
                 OutlinedButton(
                     onClick = session.onEditAsText,
-                    modifier = Modifier.semantics { contentDescription = "Edit this entry as text instead" },
+                    modifier = Modifier.semantics { contentDescription = editAsTextCd },
                 ) { Text(stringResource(R.string.edit_as_text_instead)) }
             }
         }
@@ -882,6 +915,22 @@ fun QuickAddScreen(
     // Not before anything has been typed: an empty form is not wrong, it is empty, and
     // greeting it with "needs at least two postings" is noise the person did nothing to cause.
     // The button stays disabled either way.
+    val savingVerb = stringResource(
+        if (editing != null) R.string.quick_add_saving_changes else R.string.quick_add_saving_entry,
+    )
+    val savingButtonLabel = if (hasDocuments) {
+        stringResource(R.string.quick_add_saving_with_docs, savingVerb, documentsWord)
+    } else {
+        stringResource(R.string.quick_add_saving_plain, savingVerb)
+    }
+    val saveVerb = stringResource(
+        if (editing != null) R.string.quick_add_save_changes else R.string.quick_add_save_entry,
+    )
+    val saveButtonLabel = if (hasDocuments) {
+        stringResource(R.string.quick_add_save_with_docs, saveVerb, documentsWord)
+    } else {
+        saveVerb
+    }
     FormSaveBar(
         // What the write did, arriving beside the button that did it.
         message = saveState,
@@ -896,10 +945,9 @@ fun QuickAddScreen(
                     return@onClick
                 }
                 submitted = draft
-                val what = if (editing != null) "Saving changes" else "Saving entry"
                 saving = SavingForm(
                     preview = previewDraft.render(),
-                    label = (if (hasDocuments) "$what with $documentsWord" else what) + "…",
+                    label = savingButtonLabel,
                 )
                 // Pages first, then the entry that names them: `fava.plugins.link_documents`
                 // reports "Document not found" for an entry whose `document:` metadata has no
@@ -921,8 +969,7 @@ fun QuickAddScreen(
                 // goes, and a second animation on the button said the same thing twice.
                 Text(inFlight.label)
             } else {
-                val what = if (editing != null) "Save changes" else "Save entry"
-                Text(if (hasDocuments) "$what with $documentsWord" else what)
+                Text(saveButtonLabel)
             }
         }
     }
@@ -967,6 +1014,19 @@ internal fun documentsLabel(pages: Int, files: Int): String = listOfNotNull(
     pages.takeIf { it > 0 }?.let { "$it page${if (it == 1) "" else "s"}" },
     files.takeIf { it > 0 }?.let { "$it file${if (it == 1) "" else "s"}" },
 ).joinToString(" and ")
+
+/** Localised form of [documentsLabel]. */
+@Composable
+private fun localizedDocumentsLabel(pages: Int, files: Int): String {
+    val pagesPart = if (pages > 0) pluralStringResource(R.plurals.quick_add_pages, pages, pages) else null
+    val filesPart = if (files > 0) pluralStringResource(R.plurals.quick_add_files, files, files) else null
+    return when {
+        pagesPart != null && filesPart != null -> stringResource(R.string.quick_add_docs_join, pagesPart, filesPart)
+        pagesPart != null -> pagesPart
+        filesPart != null -> filesPart
+        else -> ""
+    }
+}
 
 /** Long enough that typing a document's name does not assemble the PDF on every letter. */
 private const val PLANNED_NAME_DEBOUNCE_MS = 350L
@@ -1085,14 +1145,17 @@ private fun PostingEditor(
     nextAccount: FocusRequester?,
     onRemove: () -> Unit,
 ) {
+    val postingNumber = index + 1
+    val postingNoun = stringResource(R.string.quick_add_posting_noun, postingNumber)
+    val detailsCd = stringResource(R.string.quick_add_commodity_details_cd, postingNumber)
     Column(verticalArrangement = Arrangement.spacedBy(Measure.snug)) {
         Row(verticalAlignment = Alignment.Top) {
             SuggestingField(
                 value = row.account,
                 onValueChange = { row.account = it },
-                label = "Account ${index + 1}",
+                label = stringResource(R.string.quick_add_account_n, postingNumber),
                 suggestions = accountOptions,
-                describe = "Account for posting ${index + 1}",
+                describe = stringResource(R.string.quick_add_account_n_cd, postingNumber),
                 matcher = AccountSuggestions::matching,
                 modifier = Modifier.weight(1f).whenLeft { row.accountLeft = true }
                     .focusRequester(row.accountFocus).focusProperties { next = row.amountFocus },
@@ -1101,7 +1164,11 @@ private fun PostingEditor(
             )
             if (removable) {
                 androidx.compose.foundation.layout.Spacer(Modifier.width(Measure.tight))
-                RemoveButton("Remove posting ${index + 1}", Modifier.padding(top = RemoveButtonInset), onRemove)
+                RemoveButton(
+                    stringResource(R.string.quick_add_remove_posting_cd, postingNumber),
+                    Modifier.padding(top = RemoveButtonInset),
+                    onRemove,
+                )
             }
         }
         Row(
@@ -1111,7 +1178,7 @@ private fun PostingEditor(
             AmountField(
                 value = row.amount,
                 onValueChange = { row.amount = it },
-                placeholder = if (index == 0) null else "optional",
+                placeholder = if (index == 0) null else stringResource(R.string.quick_add_optional),
                 // Even halves: at 3:2 the commodity box was too narrow for "Commodity · PKR",
                 // and the default it falls back to was cut off its own label.
                 modifier = Modifier.weight(1f).whenLeft { row.amountLeft = true }
@@ -1124,7 +1191,7 @@ private fun PostingEditor(
                 onValueChange = { row.commodity = it },
                 label = stringResource(R.string.commodity),
                 suggestions = vocabulary.currencies,
-                describe = "Commodity for posting ${index + 1}",
+                describe = stringResource(R.string.quick_add_commodity_n_cd, postingNumber),
                 transform = { it.uppercase().filterNot(Char::isWhitespace) },
                 // The commodity an empty box falls back to, shown in it (device audit
                 // 2026-10-10: the box was blank although the ledger declares one, so nothing on
@@ -1145,24 +1212,24 @@ private fun PostingEditor(
                         textStyle = LedgerType.source,
                         modifier = Modifier
                             .weight(1f)
-                            .semantics { contentDescription = "Commodity details for posting ${index + 1}" },
+                            .semantics { contentDescription = detailsCd },
                     )
                     androidx.compose.foundation.layout.Spacer(Modifier.width(Measure.tight))
                     RemoveButton(
-                        "Remove commodity details from posting ${index + 1}",
+                        stringResource(R.string.quick_add_remove_details_cd, postingNumber),
                         Modifier.padding(top = RemoveButtonInset),
                     ) {
                         row.details = ""
                         row.showDetails = false
                     }
                 }
-                FieldCaption("Written after the amount, as the file writes a lot or price.")
+                FieldCaption(stringResource(R.string.quick_add_details_caption))
             }
         }
         MetadataEditor(
             rows = row.metadata,
             label = stringResource(R.string.these_details_are_about_this_posting_onl),
-            describe = { "posting ${index + 1}" },
+            describe = { postingNoun },
             showAddButton = false,
         )
         androidx.compose.foundation.layout.FlowRow(
@@ -1172,18 +1239,23 @@ private fun PostingEditor(
                 SmallAction(
                     text = stringResource(R.string.commodity_details),
                     icon = Icons.Filled.CurrencyExchange,
-                    describe = "Add commodity details to posting ${index + 1}",
+                    describe = stringResource(R.string.quick_add_add_details_cd, postingNumber),
                     onClick = { row.showDetails = true },
                 )
             }
             SmallAction(
-                text = if (row.metadata.isEmpty()) "Detail" else "Another detail",
+                text = stringResource(
+                    if (row.metadata.isEmpty()) R.string.quick_add_detail else R.string.quick_add_another_detail,
+                ),
                 icon = Icons.AutoMirrored.Filled.Notes,
-                describe = if (row.metadata.isEmpty()) {
-                    "Add a detail to posting ${index + 1}"
-                } else {
-                    "Add another detail to posting ${index + 1}"
-                },
+                describe = stringResource(
+                    if (row.metadata.isEmpty()) {
+                        R.string.quick_add_posting_detail_cd
+                    } else {
+                        R.string.quick_add_posting_another_detail_cd
+                    },
+                    postingNumber,
+                ),
                 onClick = { row.metadata.add(MetadataRow()) },
             )
         }
@@ -1206,20 +1278,21 @@ private fun WordEditor(
     suggestions: List<String>,
 ) {
     rows.forEachIndexed { index, word ->
+        val number = index + 1
         Row(verticalAlignment = Alignment.Top) {
             SuggestingField(
                 value = word.value,
                 onValueChange = { word.value = it },
-                label = if (rows.size == 1) kind else "$kind ${index + 1}",
+                label = if (rows.size == 1) kind else stringResource(R.string.quick_add_word_n, kind, number),
                 suggestions = suggestions,
-                describe = "$kind ${index + 1}",
+                describe = stringResource(R.string.quick_add_word_n, kind, number),
                 transform = { typed -> typed.removePrefix(sigil).filterNot(Char::isWhitespace) },
                 trailingIcon = null,
                 modifier = Modifier.weight(1f),
             )
             androidx.compose.foundation.layout.Spacer(Modifier.width(Measure.tight))
             RemoveButton(
-                "Remove ${kind.lowercase()} ${index + 1}",
+                stringResource(R.string.quick_add_remove_word_cd, kind.lowercase(), number),
                 Modifier.padding(top = RemoveButtonInset),
             ) { rows.removeAt(index) }
         }
@@ -1280,10 +1353,11 @@ internal fun Suggestions(
         // No cap: this row scrolls horizontally, so taking six hid matches the vocabulary had
         // already found rather than saving any space.
         offered.forEach { value ->
+            val useWordCd = stringResource(R.string.quick_add_use_word_cd, kind, value)
             AssistChip(
                 onClick = { onPick(value) },
                 label = { Text(value.substringAfterLast(':')) },
-                modifier = Modifier.semantics { contentDescription = "Use $kind $value" },
+                modifier = Modifier.semantics { contentDescription = useWordCd },
             )
         }
     }
@@ -1332,7 +1406,7 @@ private fun TemplateDialog(
                 )
                 if (replaces) {
                     Text(
-                        "Replaces the template already called \"${name.trim()}\"." +
+                        stringResource(R.string.quick_add_replaces_template, name.trim()) +
                             if (replaced?.repeat != null) " ${stringResource(R.string.reminder_kept_note)}" else "",
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -1340,7 +1414,7 @@ private fun TemplateDialog(
                 // Shown while typing rather than on save: a template that could never
                 // produce a valid entry is refused now, not on the day it is used.
                 problems.filterNot { it is DraftProblem.MissingText }.forEach { problem ->
-                    MessageBox(problem.describe(), kind = NoticeKind.ERROR)
+                    MessageBox(problem.localized(), kind = NoticeKind.ERROR)
                 }
             }
         },
@@ -1378,14 +1452,18 @@ private fun MetadataEditor(
             SmallAction(
                 text = stringResource(R.string.detail),
                 icon = Icons.AutoMirrored.Filled.Notes,
-                describe = "Add a detail to ${describe()}",
+                describe = stringResource(R.string.quick_add_add_detail_to_cd, describe()),
                 onClick = { rows.add(MetadataRow()) },
             )
         }
         return
     }
 
+    val owner = describe()
     rows.forEachIndexed { index, meta ->
+        val number = index + 1
+        val keyCd = stringResource(R.string.quick_add_detail_key_cd, number, owner)
+        val valueCd = stringResource(R.string.quick_add_detail_value_cd, number, owner)
         Row(
             horizontalArrangement = Arrangement.spacedBy(Measure.snug),
             verticalAlignment = Alignment.Top,
@@ -1396,7 +1474,7 @@ private fun MetadataEditor(
                 label = { Text(stringResource(R.string.key)) },
                 singleLine = true,
                 modifier = Modifier.weight(1f).semantics {
-                    contentDescription = "Detail ${index + 1} key for ${describe()}"
+                    contentDescription = keyCd
                 },
             )
             OutlinedTextField(
@@ -1405,11 +1483,11 @@ private fun MetadataEditor(
                 label = { Text(stringResource(R.string.value)) },
                 singleLine = true,
                 modifier = Modifier.weight(1f).semantics {
-                    contentDescription = "Detail ${index + 1} value for ${describe()}"
+                    contentDescription = valueCd
                 },
             )
             RemoveButton(
-                "Remove detail ${index + 1} from ${describe()}",
+                stringResource(R.string.quick_add_remove_detail_cd, number, owner),
                 Modifier.padding(top = RemoveButtonInset),
             ) { rows.removeAt(index) }
         }
@@ -1440,7 +1518,7 @@ private fun AttachDocumentSection(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         attached.forEach { path ->
             Text(
-                "Attached: ${path.substringAfterLast('/')}",
+                stringResource(R.string.quick_add_attached_file, path.substringAfterLast('/')),
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -1461,13 +1539,14 @@ private fun AttachDocumentSection(
         // An action, drawn as one. Text that happens to respond to a tap reads as a
         // label until somebody guesses; an outlined button says what it is before it is
         // touched, which is what Material means by an affordance.
+        val scanDocCd = stringResource(R.string.quick_add_scan_cd)
         OutlinedButton(
             onClick = {
                 if (granted) capture.onStartScanning()
                 else askForCamera.launch(Manifest.permission.CAMERA)
             },
             modifier = Modifier.semantics {
-                contentDescription = "Scan a document for this transaction"
+                contentDescription = scanDocCd
             },
         ) {
             Icon(
@@ -1505,11 +1584,16 @@ private fun AttachDocumentSection(
                         modifier = Modifier.padding(end = 4.dp).semantics { contentDescription = tidy },
                     ) { Text(stringResource(R.string.tidy_as_a_scan)) }
                 }
-                RemoveButton("Remove the attached file $name") { capture.onRemoveFile(index) }
+                RemoveButton(stringResource(R.string.quick_add_remove_attached_cd, name)) {
+                    capture.onRemoveFile(index)
+                }
             }
         }
 
         if (!capture.pages.isEmpty || files.isNotEmpty()) {
+            val docNameCd = stringResource(R.string.quick_add_doc_name_cd)
+            val docsWord = localizedDocumentsLabel(capture.pages.size, files.size)
+                .replaceFirstChar { it.uppercase() }
             run {
                 // One row of thumbnails and one way in, rather than four text buttons under
                 // every page: tapping a page opens the editor at it, where rotating,
@@ -1520,16 +1604,21 @@ private fun AttachDocumentSection(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                 ) {
                     capture.pages.pages.forEachIndexed { index, page ->
+                        val editPageCd = stringResource(
+                            R.string.quick_add_edit_page_cd,
+                            index + 1,
+                            capture.pages.size,
+                        )
                         androidx.compose.material3.Surface(
                             onClick = { editingPages = index },
                             shape = RoundedCornerShape(6.dp),
                             modifier = Modifier.semantics {
-                                contentDescription = "Edit page ${index + 1} of ${capture.pages.size}"
+                                contentDescription = editPageCd
                             },
                         ) {
                             PageThumbnail(
                                 file = capture.fileFor(page.source),
-                                label = "Page ${index + 1}",
+                                label = stringResource(R.string.quick_add_page_n, index + 1),
                                 page = page,
                             )
                         }
@@ -1549,15 +1638,14 @@ private fun AttachDocumentSection(
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .semantics { contentDescription = "What to call this document" },
+                        .semantics { contentDescription = docNameCd },
                 )
                 // No button. Filing is part of saving the entry: a receipt photographed
                 // *for this transaction* belongs to it, and asking the user to press a second
                 // button to make that true was a step whose only possible outcome, if they
                 // missed it, was a page filed under nothing.
                 Text(
-                    "${documentsLabel(capture.pages.size, files.size).replaceFirstChar { it.uppercase() }} " +
-                        "will be saved with this entry and linked from it when you save.",
+                    stringResource(R.string.quick_add_docs_save_note, docsWord),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

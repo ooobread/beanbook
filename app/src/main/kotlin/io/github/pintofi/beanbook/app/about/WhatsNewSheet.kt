@@ -105,6 +105,7 @@ internal fun loadWhatsNew(context: Context): List<WhatsNewRelease> = runCatching
 @Composable
 internal fun WhatsNewSheet(onDismiss: () -> Unit, releases: List<WhatsNewRelease>, lastSeen: String? = null) {
     val newest = releases.firstOrNull()
+    val sheetPaneTitle = stringResource(R.string.whats_new_pane_title, newest?.version.orEmpty()).trim()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -116,7 +117,7 @@ internal fun WhatsNewSheet(onDismiss: () -> Unit, releases: List<WhatsNewRelease
                 .navigationBarsPadding()
                 .padding(horizontal = Measure.gutter)
                 .padding(bottom = Measure.section)
-                .semantics { paneTitle = "What's new in Beanbook ${newest?.version ?: ""}".trim() },
+                .semantics { paneTitle = sheetPaneTitle },
             verticalArrangement = Arrangement.spacedBy(Measure.snug),
         ) {
             Column(
@@ -128,12 +129,12 @@ internal fun WhatsNewSheet(onDismiss: () -> Unit, releases: List<WhatsNewRelease
             ) {
                 if (newest == null) {
                     Text(
-                        "What's new",
+                        stringResource(R.string.what_s_new),
                         style = MaterialTheme.typography.titleLargeEmphasized,
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(
-                        "The list of changes could not be read.",
+                        stringResource(R.string.whats_new_unreadable),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -149,7 +150,7 @@ internal fun WhatsNewSheet(onDismiss: () -> Unit, releases: List<WhatsNewRelease
                     val earlier = rest - fresh.toSet()
                     if (earlier.isNotEmpty()) {
                         Text(
-                            "Earlier versions",
+                            stringResource(R.string.whats_new_earlier),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = Measure.snug).semantics { heading() },
@@ -196,7 +197,7 @@ private fun NewestHeader(release: WhatsNewRelease, lastSeen: String?) {
             }
             Column {
                 Text(
-                    "What's new",
+                    stringResource(R.string.what_s_new),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.semantics { heading() },
@@ -233,7 +234,7 @@ private fun NewestHeader(release: WhatsNewRelease, lastSeen: String?) {
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            " ${group.entries.size} ${group.title}",
+                            " ${group.entries.size} ${groupLabel(group.title)}",
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
@@ -261,7 +262,7 @@ private fun VersionTitle(release: WhatsNewRelease, isNew: Boolean, modifier: Mod
         if (isNew) {
             Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
                 Text(
-                    "New",
+                    stringResource(R.string.whats_new_badge_new),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(horizontal = Measure.snug, vertical = Measure.tight),
@@ -297,10 +298,11 @@ private fun GroupCard(group: WhatsNewGroup, owner: String) {
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
+                val localizedTitle = groupLabel(group.title)
                 Text(
-                    "  ${group.title}",
+                    "  $localizedTitle",
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.semantics { contentDescription = group.title },
+                    modifier = Modifier.semantics { contentDescription = localizedTitle },
                 )
             }
             shown.forEach { entry ->
@@ -311,7 +313,7 @@ private fun GroupCard(group: WhatsNewGroup, owner: String) {
             }
             if (shown.size < group.entries.size) {
                 OutlinedButton(onClick = { all = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Show all ${group.entries.size}")
+                    Text(stringResource(R.string.whats_new_show_all, group.entries.size))
                 }
             }
         }
@@ -319,6 +321,16 @@ private fun GroupCard(group: WhatsNewGroup, owner: String) {
 }
 
 private const val COLLAPSED_ENTRIES = 6
+
+@Composable
+private fun groupLabel(title: String): String = when (title) {
+    "Added" -> stringResource(R.string.whats_new_group_added)
+    "Changed" -> stringResource(R.string.whats_new_group_changed)
+    "Fixed" -> stringResource(R.string.whats_new_group_fixed)
+    "Security" -> stringResource(R.string.whats_new_group_security)
+    "Removed" -> stringResource(R.string.whats_new_group_removed)
+    else -> title
+}
 
 private fun groupIcon(title: String) = when (title) {
     "Added" -> Icons.Filled.Add
@@ -334,6 +346,8 @@ private fun groupIcon(title: String) = when (title) {
 private fun EarlierRelease(release: WhatsNewRelease) {
     var open by rememberSaveable(release.version) { mutableStateOf(false) }
     val title = "${release.version}${release.date?.let { " · ${longDate(it)}" }.orEmpty()}"
+    val toggleLabel = stringResource(if (open) R.string.whats_new_fold_cd else R.string.whats_new_open_cd, title)
+    val stateLabel = stringResource(if (open) R.string.whats_new_state_open else R.string.whats_new_state_folded)
     Column(modifier = Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(Measure.snug)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -341,12 +355,12 @@ private fun EarlierRelease(release: WhatsNewRelease) {
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.medium)
                 .heightIn(min = 48.dp)
-                .clickable(onClickLabel = if (open) "Fold $title" else "Open $title", role = Role.Button) {
+                .clickable(onClickLabel = toggleLabel, role = Role.Button) {
                     open = !open
                 }
                 .semantics {
                     heading()
-                    stateDescription = if (open) "Open" else "Folded"
+                    stateDescription = stateLabel
                 }
                 .padding(horizontal = Measure.snug),
         ) {
@@ -370,11 +384,12 @@ private fun longDate(iso: String): String = runCatching {
 private fun styled(entry: String): AnnotatedString {
     val code = SpanStyle(fontFamily = FontFamily.Monospace)
     val label = SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-    return remember(entry, code, label) {
+    val expertLabel = stringResource(R.string.whats_new_expert_prefix)
+    return remember(entry, code, label, expertLabel) {
         buildAnnotatedString {
             var rest = entry
             if (rest.startsWith(WhatsNew.EXPERT_PREFIX)) {
-                withStyle(label) { append("Expert  ") }
+                withStyle(label) { append(expertLabel) }
                 rest = rest.removePrefix(WhatsNew.EXPERT_PREFIX).trim()
             }
             val marks = Regex("""\*\*(.+?)\*\*|`(.+?)`""")

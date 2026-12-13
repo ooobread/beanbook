@@ -409,7 +409,7 @@ class MainActivity : ComponentActivity() {
             // or served, never after (docs/architecture.md 5).
             app.projectsState.activeId.value?.let { active ->
                 val report = RecoveryOnStart(app.writer).run(active)
-                if (!report.isClean) recoveryMessage = report.describe()
+                if (!report.isClean) recoveryMessage = report.describe(this@MainActivity)
                 openProject(app, active)
 
                 // A plugin that stopped the app last time is turned off before anything
@@ -740,7 +740,7 @@ class MainActivity : ComponentActivity() {
             val recovery = io.github.pintofi.beanbook.core.data.PluginSafeMode(projectRoot)
                 .recoverFromCrash(io.github.pintofi.beanbook.core.data.PluginStore(projectRoot))
                 ?: return@withContext
-            recoveryMessage = listOfNotNull(recoveryMessage, recovery.describe())
+            recoveryMessage = listOfNotNull(recoveryMessage, recovery.localized(this@MainActivity))
                 .joinToString("\n\n")
         }
     }

@@ -70,13 +70,11 @@ internal fun WelcomeExample(modifier: Modifier = Modifier) {
         }
     }
     val mono = LedgerType.source.copy(color = MaterialTheme.colorScheme.onSurface)
+    val exampleCd = stringResource(R.string.onboarding_example_cd)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                contentDescription = "An example entry. A coffee for 4.50 leaves Cash and is filed under Food. " +
-                    "The two sides add up to zero, so the books are in balance."
-            },
+            .semantics(mergeDescendants = true) { contentDescription = exampleCd },
         verticalArrangement = Arrangement.spacedBy(Measure.tight),
     ) {
         Text(
@@ -112,7 +110,7 @@ internal fun WelcomeExample(modifier: Modifier = Modifier) {
         ) {
             if (shown) InBalanceStamp(modifier = Modifier.clearAndSetSemantics { })
             Text(
-                "What leaves one account arrives in another, so every entry adds up to zero.",
+                stringResource(R.string.onboarding_example_caption),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -88,7 +88,11 @@ internal fun ReviewPager(
                     (if (pages.pageSize == PageSize.AS_SCANNED) bitmap else onSheet(bitmap, pages.pageSize))
                         .asImageBitmap()
                 }
-                ZoomablePage(bitmap = image, description = "Page ${index + 1}", modifier = Modifier.padding(8.dp))
+                ZoomablePage(
+                    bitmap = image,
+                    description = stringResource(R.string.quick_add_page_n, index + 1),
+                    modifier = Modifier.padding(8.dp),
+                )
             }
         }
     }
@@ -141,12 +145,14 @@ internal fun StyleSection(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         PageStyle.entries.forEach { option ->
+            val optionLabel = option.label()
+            val renderCd = stringResource(R.string.review_render_style_cd, shown + 1, optionLabel)
             FilterChip(
                 selected = style == option,
                 onClick = { onRestyle(option) },
-                label = { Text(option.label()) },
+                label = { Text(optionLabel) },
                 modifier = Modifier.semantics {
-                    contentDescription = "Render page ${shown + 1} in ${option.label()}"
+                    contentDescription = renderCd
                     role = Role.RadioButton
                 },
             )
@@ -154,17 +160,18 @@ internal fun StyleSection(
     }
     if (pages.pages[shown].automaticStyle) {
         Text(
-            "Chosen automatically",
+            stringResource(R.string.review_chosen_auto),
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
     }
     val differs = pages.pages.any { it.style != style }
+    val renderAllCd = stringResource(R.string.review_render_all_cd, style.label())
     OutlinedButton(
         onClick = onRestyleAll,
         enabled = pages.size > 1 && differs,
         modifier = Modifier.padding(horizontal = 16.dp)
-            .semantics { contentDescription = "Render every page in ${style.label()}" },
+            .semantics { contentDescription = renderAllCd },
     ) { Text(stringResource(R.string.use_for_all_pages)) }
 }
 
@@ -176,24 +183,28 @@ internal fun PageTools(
     onCrop: () -> Unit,
     onRetake: (() -> Unit)? = null,
 ) {
+    val rotateLeftCd = stringResource(R.string.review_rotate_left_cd, shown + 1)
+    val rotateRightCd = stringResource(R.string.review_rotate_right_cd, shown + 1)
+    val cropCd = stringResource(R.string.review_crop_cd, shown + 1)
+    val retakeCd = stringResource(R.string.scanner_retake_page, shown + 1)
     Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
         HorizontalFloatingToolbar(expanded = true) {
             IconButton(
                 onClick = { onTurn(false) },
-                modifier = Modifier.semantics { contentDescription = "Turn page ${shown + 1} anticlockwise" },
+                modifier = Modifier.semantics { contentDescription = rotateLeftCd },
             ) { Icon(Icons.Filled.RotateLeft, contentDescription = null) }
             IconButton(
                 onClick = { onTurn(true) },
-                modifier = Modifier.semantics { contentDescription = "Turn page ${shown + 1} clockwise" },
+                modifier = Modifier.semantics { contentDescription = rotateRightCd },
             ) { Icon(Icons.Filled.RotateRight, contentDescription = null) }
             IconButton(
                 onClick = onCrop,
-                modifier = Modifier.semantics { contentDescription = "Set the corners of page ${shown + 1}" },
+                modifier = Modifier.semantics { contentDescription = cropCd },
             ) { Icon(Icons.Filled.Crop, contentDescription = null) }
             onRetake?.let {
                 IconButton(
                     onClick = it,
-                    modifier = Modifier.semantics { contentDescription = "Retake page ${shown + 1}" },
+                    modifier = Modifier.semantics { contentDescription = retakeCd },
                 ) { Icon(Icons.Filled.CameraAlt, contentDescription = null) }
             }
         }
@@ -218,6 +229,8 @@ internal fun ReviewStrip(
     LaunchedEffect(shown) {
         if (shown in 0 until pages.size) listState.animateScrollToItem(shown)
     }
+    val moveEarlierLabel = stringResource(R.string.scanner_move_earlier)
+    val moveLaterLabel = stringResource(R.string.scanner_move_later)
     LazyRow(
         state = listState,
         modifier = Modifier.fillMaxWidth().height(STRIP_HEIGHT.dp).padding(horizontal = 12.dp),
@@ -226,6 +239,7 @@ internal fun ReviewStrip(
     ) {
         items(pages.size, key = { pages.pages[it].source }) { index ->
             val page: CapturedPage = pages.pages[index]
+            val pageLabel = stringResource(R.string.quick_add_page_n, index + 1)
             ReorderableItem(reorder, key = page.source) {
                 Box(
                     modifier = Modifier
@@ -241,10 +255,10 @@ internal fun ReviewStrip(
                         )
                         .semantics {
                             customActions = listOfNotNull(
-                                androidx.compose.ui.semantics.CustomAccessibilityAction("Move page earlier") {
+                                androidx.compose.ui.semantics.CustomAccessibilityAction(moveEarlierLabel) {
                                     onMove(index, index - 1); true
                                 }.takeIf { index > 0 },
-                                androidx.compose.ui.semantics.CustomAccessibilityAction("Move page later") {
+                                androidx.compose.ui.semantics.CustomAccessibilityAction(moveLaterLabel) {
                                     onMove(index, index + 1); true
                                 }.takeIf { index < pages.size - 1 },
                             )
@@ -252,7 +266,7 @@ internal fun ReviewStrip(
                 ) {
                     PageThumbnail(
                         file = fileFor(page.source),
-                        label = "Page ${index + 1}",
+                        label = pageLabel,
                         size = THUMBNAIL.dp,
                         page = page,
                     )

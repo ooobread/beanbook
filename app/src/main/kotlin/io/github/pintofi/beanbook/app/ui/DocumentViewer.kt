@@ -1,5 +1,6 @@
 package io.github.pintofi.beanbook.app.ui
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.graphics.pdf.PdfRenderer
@@ -36,12 +37,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import io.github.pintofi.beanbook.app.R
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -81,9 +85,11 @@ fun DocumentViewer(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                 ) {
+                    val closeCd = stringResource(R.string.viewer_close_cd, file.name)
+                    val shareCd = stringResource(R.string.entry_detail_share_doc_cd, file.name)
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.semantics { contentDescription = "Close ${file.name}" },
+                        modifier = Modifier.semantics { contentDescription = closeCd },
                     ) { Icon(Icons.Filled.Close, contentDescription = null) }
                     Text(
                         file.name,
@@ -94,7 +100,7 @@ fun DocumentViewer(
                     )
                     IconButton(
                         onClick = onShare,
-                        modifier = Modifier.semantics { contentDescription = "Share ${file.name}" },
+                        modifier = Modifier.semantics { contentDescription = shareCd },
                     ) { Icon(Icons.Filled.Share, contentDescription = null) }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -115,8 +121,9 @@ private sealed interface Opened {
 
 @Composable
 private fun DocumentPages(file: File) {
+    val context = LocalContext.current
     val opened by produceState<Opened>(Opened.Opening, file.path, file.length()) {
-        value = withContext(Dispatchers.IO) { open(file) }
+        value = withContext(Dispatchers.IO) { open(context, file) }
     }
     val current = opened
     DisposableEffect(current) {
@@ -124,15 +131,15 @@ private fun DocumentPages(file: File) {
     }
 
     when (current) {
-        Opened.Opening -> StatusLine("Opening…", modifier = Modifier.padding(24.dp))
+        Opened.Opening -> StatusLine(stringResource(R.string.viewer_opening), modifier = Modifier.padding(24.dp))
         is Opened.Failed -> Text(
-            "This file could not be shown here. ${current.reason} Share it to open it in another app.",
+            stringResource(R.string.viewer_cannot_show, current.reason),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(24.dp),
         )
         is Opened.Picture -> ZoomablePage(
             bitmap = current.bitmap,
-            description = "The document ${file.name}",
+            description = stringResource(R.string.viewer_document_cd, file.name),
         )
         is Opened.Pdf -> {
             // A page at a time, each with its own zoom. Pinch, pan, fling and double-tap
@@ -145,7 +152,7 @@ private fun DocumentPages(file: File) {
                     PdfPage(current.source, index)
                 }
                 Text(
-                    "Page ${pager.currentPage + 1} of ${current.source.pageCount}",
+                    stringResource(R.string.viewer_page_of, pager.currentPage + 1, current.source.pageCount),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.inverseOnSurface,
                     modifier = Modifier
@@ -165,15 +172,16 @@ private fun PdfPage(source: PdfSource, index: Int) {
         value = source.render(index)
     }
     val shown = (rendered as? PdfPageRender.Ready)?.bitmap
+    val pageCd = stringResource(R.string.viewer_page_of, index + 1, source.pageCount)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .semantics { contentDescription = "Page ${index + 1} of ${source.pageCount}" },
+            .semantics { contentDescription = pageCd },
         contentAlignment = Alignment.Center,
     ) {
         if (rendered == PdfPageRender.Unshowable) {
             Text(
-                "This page is too large or oddly shaped to show here. Share the file to open it in another app.",
+                stringResource(R.string.viewer_page_too_large),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(24.dp),
             )
@@ -286,13 +294,13 @@ internal fun pdfBitmapSize(pageWidth: Int, pageHeight: Int): PdfBitmapSize? {
     return PdfBitmapSize(w, h)
 }
 
-private fun open(file: File): Opened {
+private fun open(context: Context, file: File): Opened {
     if (!file.isFile) {
-        return Opened.Failed("There is no file at ${file.name} in this ledger.")
+        return Opened.Failed(context.getString(R.string.viewer_err_missing, file.name))
     }
     if (!file.name.endsWith(".pdf", ignoreCase = true)) {
         val bitmap = io.github.pintofi.beanbook.app.documents.Photos.decodeUpright(file, maxEdge = PAGE_WIDTH * 2)
-            ?: return Opened.Failed("It is not a PDF, and Android could not read it as a picture.")
+            ?: return Opened.Failed(context.getString(R.string.viewer_err_not_pdf_or_img))
         return Opened.Picture(bitmap.asImageBitmap())
     }
     return try {
@@ -301,7 +309,7 @@ private fun open(file: File): Opened {
             val source = PdfSource(descriptor)
             if (source.pageCount == 0) {
                 source.close()
-                Opened.Failed("The PDF has no pages.")
+                Opened.Failed(context.getString(R.string.viewer_err_empty_pdf))
             } else {
                 Opened.Pdf(source)
             }
@@ -314,10 +322,11 @@ private fun open(file: File): Opened {
         }
     } catch (error: SecurityException) {
         Log.w(TAG, "PDF is protected", error)
-        Opened.Failed("The PDF is password-protected.")
+        Opened.Failed(context.getString(R.string.viewer_err_password_pdf))
     } catch (error: java.io.IOException) {
         Log.w(TAG, "PDF could not be opened", error)
-        Opened.Failed("Android could not read it as a PDF (${error.message ?: "damaged file"}).")
+        val detail = error.message ?: context.getString(R.string.viewer_err_damaged_file)
+        Opened.Failed(context.getString(R.string.viewer_err_bad_pdf, detail))
     }
 }
 

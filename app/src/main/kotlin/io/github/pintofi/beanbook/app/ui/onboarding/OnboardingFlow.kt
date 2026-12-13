@@ -28,7 +28,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -117,12 +116,22 @@ fun OnboardingFlow(
                     modifier = modifier,
                 )
                 1 -> IntroductionPage(
-                    IntroPage.BEANCOUNT, "Next", onPrimary = { intro = 2 }, onBack = { intro = 0 },
-                    modifier = modifier, skipLabel = "Skip to setup", onSkip = toWays,
+                    IntroPage.BEANCOUNT,
+                    stringResource(R.string.onboarding_next),
+                    onPrimary = { intro = 2 },
+                    onBack = { intro = 0 },
+                    modifier = modifier,
+                    skipLabel = stringResource(R.string.onboarding_skip_to_setup),
+                    onSkip = toWays,
                 )
                 else -> IntroductionPage(
-                    IntroPage.FAVA, "Set up a ledger", onPrimary = toWays, onBack = { intro = 1 },
-                    modifier = modifier, skipLabel = "Skip to setup", onSkip = toWays,
+                    IntroPage.FAVA,
+                    stringResource(R.string.onboarding_set_up_ledger),
+                    onPrimary = toWays,
+                    onBack = { intro = 1 },
+                    modifier = modifier,
+                    skipLabel = stringResource(R.string.onboarding_skip_to_setup),
+                    onSkip = toWays,
                 )
             }
         }
@@ -130,7 +139,13 @@ fun OnboardingFlow(
             draft = draft,
             onName = { name -> update { it.copy(name = name) } },
             onBack = actions.onCancel ?: { setup.go(SetupStep.WELCOME) },
-            backLabel = if (actions.onCancel != null) "Back to my ledgers" else "Back to the welcome",
+            backLabel = stringResource(
+                if (actions.onCancel != null) {
+                    R.string.onboarding_back_ledgers_cd
+                } else {
+                    R.string.onboarding_back_welcome_cd
+                },
+            ),
             onSetUp = { setup.go(SetupStep.BASICS) },
             actions = actions,
             modifier = modifier,
@@ -141,7 +156,7 @@ fun OnboardingFlow(
         SetupStep.BASICS -> SetupPage(
             step = 1, title = stringResource(R.string.the_basics),
             onBack = { setup.go(SetupStep.WAYS_IN) },
-            primaryLabel = "Next",
+            primaryLabel = stringResource(R.string.onboarding_next),
             onPrimary = { setup.go(SetupStep.ACCOUNTS) },
             primaryEnabled = draft.basicsReady(),
             modifier = modifier,
@@ -149,7 +164,7 @@ fun OnboardingFlow(
         SetupStep.ACCOUNTS -> SetupPage(
             step = 2, title = stringResource(R.string.accounts),
             onBack = { setup.go(SetupStep.BASICS) },
-            primaryLabel = "Next",
+            primaryLabel = stringResource(R.string.onboarding_next),
             onPrimary = { setup.go(SetupStep.GET_SET) },
             primaryEnabled = draft.accountsReady(),
             modifier = modifier,
@@ -157,7 +172,7 @@ fun OnboardingFlow(
         SetupStep.GET_SET -> SetupPage(
             step = 3, title = stringResource(R.string.get_set),
             onBack = { setup.go(SetupStep.ACCOUNTS) },
-            primaryLabel = "Create my ledger",
+            primaryLabel = stringResource(R.string.onboarding_create_ledger),
             onPrimary = { setup.go(SetupStep.FINISH); actions.onCreate() },
             primaryEnabled = draft.unreadableOpening.isEmpty(),
             modifier = modifier,
@@ -243,21 +258,23 @@ private fun WelcomePage(
             WhatThisIs()
             if (!resumable) {
                 WelcomeRow(
-                    "New to plain-text accounting",
-                    "Learn how Beancount works, then set up your first ledger.",
-                    "Get started. Opens a short introduction to Beancount and Fava.",
+                    stringResource(R.string.onboarding_welcome_new_title),
+                    stringResource(R.string.onboarding_welcome_new_detail),
+                    stringResource(R.string.onboarding_welcome_new_cd),
                     onContinue,
                 )
+                val existingTitle = stringResource(R.string.i_already_keep_a_beancount_ledger)
                 WelcomeRow(
-                    stringResource(R.string.i_already_keep_a_beancount_ledger),
-                    "Bring your files in. They are copied as they are.",
-                    "I already keep a Beancount ledger",
+                    existingTitle,
+                    stringResource(R.string.onboarding_welcome_existing_detail),
+                    existingTitle,
                     onAlreadyKeepOne,
                 )
+                val remoteTitle = stringResource(R.string.onboarding_welcome_remote_title)
                 WelcomeRow(
-                    "I run Fava on a server",
-                    "Connect to it on the next page.",
-                    "I run Fava on a server",
+                    remoteTitle,
+                    stringResource(R.string.onboarding_welcome_remote_detail),
+                    remoteTitle,
                     onAlreadyKeepOne,
                 )
             }
@@ -305,7 +322,7 @@ private fun WaysInPage(
             // The same folios as the project list, which has the same three jobs: start one,
             // bring one in, and (here) connect a server.
             FolioPage {
-                FolioHeading("Start a new ledger")
+                FolioHeading(stringResource(R.string.onboarding_start_new_heading))
                 FolioGroup {
                     item {
                         FolioBody {
@@ -316,10 +333,7 @@ private fun WaysInPage(
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            Hint(
-                                "Three short steps: currency and dates, accounts, and a few preferences. " +
-                                    "You can change all of it later by editing the files.",
-                            )
+                            Hint(stringResource(R.string.onboarding_start_new_hint))
                             Button(
                                 onClick = onSetUp,
                                 enabled = draft.name.isNotBlank(),
@@ -334,9 +348,9 @@ private fun WaysInPage(
                         }
                     }
                 }
-                FolioNote("Defaults: your device's currency, a short list of everyday accounts, and the usual checks.")
+                FolioNote(stringResource(R.string.onboarding_defaults_note))
 
-                FolioHeading("Open an existing ledger")
+                FolioHeading(stringResource(R.string.onboarding_open_existing_heading))
                 FolioGroup {
                     item {
                         FolioRow(
@@ -350,7 +364,7 @@ private fun WaysInPage(
                     item {
                         FolioRow(
                             title = stringResource(R.string.restore_a_backup_bcaz),
-                            detail = "A Beanbook backup you made earlier",
+                            detail = stringResource(R.string.projects_backup_detail),
                             icon = androidx.compose.material.icons.Icons.Outlined.FolderZip,
                             onClick = actions.onOpenArchive,
                             opens = true,

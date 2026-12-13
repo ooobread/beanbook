@@ -112,17 +112,24 @@ fun FolioToggleHeading(
         animationSpec = androidx.compose.animation.core.tween(if (LocalMotionEnabled.current) 200 else 0),
         label = stringResource(R.string.group_arrow),
     )
+    val clickLabel = stringResource(
+        if (expanded) R.string.folio_collapse_cd else R.string.folio_expand_cd,
+        text,
+    )
+    val stateLabel = stringResource(
+        if (expanded) R.string.folio_expanded_state else R.string.folio_collapsed_state,
+    )
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(onClickLabel = if (expanded) "Collapse $text" else "Expand $text", role = Role.Button) {
+            .clickable(onClickLabel = clickLabel, role = Role.Button) {
                 onToggle()
             }
             .padding(start = Measure.indent, end = Measure.indent, top = Measure.gap, bottom = Measure.snug)
             .semantics {
                 heading()
-                stateDescription = if (expanded) "Expanded" else "Collapsed"
+                stateDescription = stateLabel
             },
         verticalAlignment = Alignment.CenterVertically,
     ) {

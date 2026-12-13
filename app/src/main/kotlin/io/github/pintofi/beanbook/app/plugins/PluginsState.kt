@@ -3,6 +3,9 @@ package io.github.pintofi.beanbook.app.plugins
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.localizePackageReason
+import io.github.pintofi.beanbook.app.localized
 import io.github.pintofi.beanbook.app.packages.ArchiveFetcher
 import io.github.pintofi.beanbook.app.packages.UpdateChecker
 import io.github.pintofi.beanbook.core.data.InstallRecord
@@ -149,11 +152,9 @@ class PluginsState(
             withContext(Dispatchers.IO) { safe()?.isSafeMode = on }
             _safeMode.value = on
             onEngineStale()
-            _message.value = if (on) {
-                "Safe mode is on. No plugins load, and your choices are kept."
-            } else {
-                "Safe mode is off. Your plugins will load again the next time the ledger does."
-            }
+            _message.value = context.getString(
+                if (on) R.string.plugins_safe_mode_on else R.string.plugins_safe_mode_off,
+            )
             refresh()
         }
     }
@@ -181,7 +182,7 @@ class PluginsState(
             if (damaged != null) {
                 _message.value = damaged.message
             } else {
-                _message.value = "Removed. Its files are gone from this ledger."
+                _message.value = context.getString(R.string.plugins_removed)
                 Diagnostics.i(TAG, "plugin $id removed")
                 onEngineStale()
             }
@@ -207,14 +208,14 @@ class PluginsState(
                     val target = File(scratch, name)
                     context.contentResolver.openInputStream(uri)?.use { input ->
                         target.outputStream().use { output -> input.copyTo(output) }
-                    } ?: return@withContext InstallResult.Failed("that file could not be opened")
+                    } ?: return@withContext InstallResult.Failed(context.getString(R.string.plugins_file_cannot_open))
 
                     // Not overwriting: a file with the name of one already added is a newer version of
                     // it, and that has a button which keeps the copy being replaced.
                     store.install(target, policy, sourceLabel = name, overwrite = false)
                 } catch (denied: SecurityException) {
                     Log.w(TAG, "no permission for the picked document", denied)
-                    InstallResult.Failed("this app was not given permission to read that file")
+                    InstallResult.Failed(context.getString(R.string.plugins_no_permission))
                 } finally {
                     scratch.deleteRecursively()
                 }
@@ -240,22 +241,22 @@ class PluginsState(
                     val target = File(scratch, name)
                     context.contentResolver.openInputStream(uri)?.use { input ->
                         target.outputStream().use { output -> input.copyTo(output) }
-                    } ?: return@withContext ReplaceResult.Failed("that file could not be opened")
+                    } ?: return@withContext ReplaceResult.Failed(context.getString(R.string.plugins_file_cannot_open))
                     store.replace(id, target, policy, sourceLabel = name)
                 } catch (denied: SecurityException) {
                     Log.w(TAG, "no permission for the picked document", denied)
-                    ReplaceResult.Failed("this app was not given permission to read that file")
+                    ReplaceResult.Failed(context.getString(R.string.plugins_no_permission))
                 } finally {
                     scratch.deleteRecursively()
                 }
             }
             _message.value = when (result) {
-                null -> "Open a ledger first."
-                is ReplaceResult.Replaced ->
-                    "Replaced \"${result.plugin.name}\". It is off until you turn it on, and the copy you had is kept."
-                ReplaceResult.Same -> "That is the file already added, so nothing changed."
-                is ReplaceResult.Failed -> "Nothing changed: ${result.reason}."
-                is ReplaceResult.Refused -> "Nothing changed.\n\n" + refusal(result.verdict)
+                null -> context.getString(R.string.open_ledger_first)
+                is ReplaceResult.Replaced -> context.getString(R.string.plugins_replaced, result.plugin.name)
+                ReplaceResult.Same -> context.getString(R.string.plugins_replace_same)
+                is ReplaceResult.Failed -> context.getString(R.string.plugins_nothing_changed_reason, result.reason)
+                is ReplaceResult.Refused ->
+                    context.getString(R.string.plugins_nothing_changed_refused, refusal(result.verdict))
             }
             Diagnostics.i(TAG, "plugin $id replace -> ${result?.javaClass?.simpleName}")
             if (result is ReplaceResult.Replaced) onEngineStale()
@@ -286,13 +287,13 @@ class PluginsState(
         val name = project.trim()
         if (!canCheckSources) return
         if (!Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,99}").matches(name)) {
-            _message.value = "That is not a PyPI project name."
+            _message.value = context.getString(R.string.plugins_not_pypi_name)
             return
         }
         scope.launch {
             withContext(Dispatchers.IO) { runCatching { store()?.setUpstream(id, UpstreamRef.normalise(name)) } }
             _found.value = _found.value - id
-            _message.value = "Newer versions of this plugin will be looked for on PyPI as $name."
+            _message.value = context.getString(R.string.plugins_source_attached, name)
             refresh()
         }
     }
@@ -324,14 +325,22 @@ class PluginsState(
                 .onSuccess { release ->
                     _found.value = if (release == null) _found.value - id else _found.value + (id to release)
                     _message.value = when {
-                        release == null -> "${plugin.name} is up to date with $project on PyPI."
+                        release == null -> context.getString(R.string.plugins_source_up_to_date, plugin.name, project)
                         plugin.upstreamVersion == null ->
-                            "The latest $project on PyPI is ${release.version}. It was not tested with this app."
-                        else -> "$project ${release.version} is available (you have ${plugin.upstreamVersion}). " +
-                            "It was not tested with this app."
+                            context.getString(R.string.plugins_source_latest, project, release.version)
+                        else -> context.getString(
+                            R.string.plugins_source_available,
+                            project,
+                            release.version,
+                            plugin.upstreamVersion,
+                        )
                     }
                 }
-                .onFailure { _message.value = "Could not check $project: ${it.message ?: "no answer"}." }
+                .onFailure {
+                    val reason = it.message?.let { m -> localizePackageReason(context, m) }
+                        ?: context.getString(R.string.no_answer)
+                    _message.value = context.getString(R.string.plugins_source_check_failed, project, reason)
+                }
             _working.value = null
         }
     }
@@ -348,12 +357,12 @@ class PluginsState(
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val store = store() ?: error("Open a ledger first")
+                    val store = store() ?: error(context.getString(R.string.open_ledger_first))
                     val bytes = ArchiveFetcher().fetch(release.archive).getOrThrow()
                     val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
                         .joinToString("") { "%02x".format(it) }
                     check(release.sha256 == null || release.sha256 == digest) {
-                        "the download is not the file PyPI published"
+                        context.getString(R.string.plugins_source_digest_mismatch)
                     }
                     val scratch = File(context.cacheDir, "plugin-source-${System.nanoTime()}").apply { mkdirs() }
                     try {
@@ -370,17 +379,26 @@ class PluginsState(
                         withContext(Dispatchers.IO) { store()?.setUpstream(id, plugin.upstream, release.version) }
                         _found.value = _found.value - id
                         onEngineStale()
-                        _message.value = "Replaced ${plugin.name} with ${plugin.upstream} ${release.version}. " +
-                            "It is off until you turn it on, and the copy you had is kept."
+                        _message.value = context.getString(
+                            R.string.plugins_source_replaced,
+                            plugin.name,
+                            plugin.upstream.orEmpty(),
+                            release.version,
+                        )
                     } else {
-                        _message.value = "Nothing changed: " + when (replaced) {
+                        val why = when (replaced) {
                             is ReplaceResult.Failed -> replaced.reason
                             is ReplaceResult.Refused -> refusal(replaced.verdict)
-                            else -> "that is the file already added"
-                        } + "."
+                            else -> context.getString(R.string.plugins_source_already_added)
+                        }
+                        _message.value = context.getString(R.string.plugins_nothing_changed_reason, why)
                     }
                 }
-                .onFailure { _message.value = "Nothing changed: ${it.message ?: "the download failed"}." }
+                .onFailure {
+                    val reason = it.message?.let { m -> localizePackageReason(context, m) }
+                        ?: context.getString(R.string.download_failed)
+                    _message.value = context.getString(R.string.plugins_nothing_changed_reason, reason)
+                }
             _working.value = null
             refresh()
         }
@@ -391,10 +409,10 @@ class PluginsState(
         scope.launch {
             val result = withContext(Dispatchers.IO) { store()?.goBack(id) }
             _message.value = when (result) {
-                null -> "Open a ledger first."
-                is ReplaceResult.Replaced -> "Went back to the earlier copy of \"${result.plugin.name}\"."
-                is ReplaceResult.Failed -> "Nothing changed: ${result.reason}."
-                else -> "Nothing changed."
+                null -> context.getString(R.string.open_ledger_first)
+                is ReplaceResult.Replaced -> context.getString(R.string.plugins_went_back, result.plugin.name)
+                is ReplaceResult.Failed -> context.getString(R.string.plugins_nothing_changed_reason, result.reason)
+                else -> context.getString(R.string.plugins_nothing_changed)
             }
             Diagnostics.i(TAG, "plugin $id go back -> ${result?.javaClass?.simpleName}")
             if (result is ReplaceResult.Replaced) onEngineStale()
@@ -403,18 +421,15 @@ class PluginsState(
     }
 
     private fun describe(result: InstallResult?): String = when (result) {
-        null -> "Open a ledger first."
-        is InstallResult.Installed ->
-            "Installed \"${result.plugin.name}\". It is off until you turn it on."
-        is InstallResult.Failed -> "That could not be installed: ${result.reason}."
-        is InstallResult.Exists ->
-            "\"${result.plugin.name}\" is already added. To use a newer file, tap Replace with a file on its card; " +
-                "the copy you have now is kept."
+        null -> context.getString(R.string.open_ledger_first)
+        is InstallResult.Installed -> context.getString(R.string.plugins_installed, result.plugin.name)
+        is InstallResult.Failed -> context.getString(R.string.plugins_install_failed, result.reason)
+        is InstallResult.Exists -> context.getString(R.string.plugins_already_added, result.plugin.name)
         is InstallResult.Refused -> refusal(result.verdict)
     }
 
     private fun refusal(verdict: PluginVerdict.Rejected): String =
-        verdict.reasons.joinToString("\n\n") { it.describe() }
+        verdict.reasons.joinToString("\n\n") { it.localized(context) }
 
     fun clearMessage() {
         _message.value = null

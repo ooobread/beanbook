@@ -145,6 +145,7 @@ internal fun ZoomControl(
     }
 
     val guideColor = if (pressed) accent else Color.White.copy(alpha = 0.6f)
+    val zoomCd = stringResource(R.string.zoom_cd)
     Box(
         modifier = modifier
             .scale(grow)
@@ -178,7 +179,7 @@ internal fun ZoomControl(
             }
             .semantics {
                 role = Role.Button
-                contentDescription = "Zoom"
+                contentDescription = zoomCd
                 stateDescription = ZoomScale.label(ratio)
                 progressBarRangeInfo = ProgressBarRangeInfo(ratio, min..max)
                 setProgress { target -> onRatio(target.coerceIn(min, max)); true }

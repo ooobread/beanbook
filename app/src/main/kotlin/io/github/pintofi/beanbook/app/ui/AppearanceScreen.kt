@@ -2,6 +2,7 @@ package io.github.pintofi.beanbook.app.ui
 
 import io.github.pintofi.beanbook.app.R
 
+import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.BorderStroke
@@ -81,7 +82,7 @@ fun AppearanceScreen(
 ) {
     Column(modifier = modifier.verticalScroll(rememberScrollState())) {
     FolioPage(modifier = Modifier.readableMeasureCentred()) {
-        FolioHeading("Theme")
+        FolioHeading(stringResource(R.string.appearance_theme_heading))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -100,22 +101,28 @@ fun AppearanceScreen(
 
         // One place for colour, for the open project: dynamic colour, or a palette when it is off.
         val projectName = LocalAppearanceControls.current?.projectTitle
-        FolioHeading(if (projectName != null) "Colour for $projectName" else "Colour")
+        FolioHeading(
+            if (projectName != null) {
+                stringResource(R.string.appearance_colour_for, projectName)
+            } else {
+                stringResource(R.string.appearance_colour_heading)
+            },
+        )
         FolioGroup {
             item {
                 if (dynamicColourSupported) {
                     FolioSwitchRow(
                         title = stringResource(R.string.dynamic_colour),
-                        detail = "Take this ledger's accent colours from your wallpaper.",
+                        detail = stringResource(R.string.appearance_dynamic_detail),
                         checked = dynamicColour,
                         onCheckedChange = onDynamicColour,
                         icon = Icons.Outlined.Palette,
-                        describe = "Dynamic colour. Take this ledger's accent colours from your wallpaper",
+                        describe = stringResource(R.string.appearance_dynamic_cd),
                     )
                 } else {
                     FolioRow(
                         title = stringResource(R.string.dynamic_colour),
-                        detail = "Dynamic colour needs Android 12 or newer. Choose an accent below.",
+                        detail = stringResource(R.string.appearance_dynamic_unsupported),
                         icon = Icons.Outlined.Palette,
                     )
                 }
@@ -130,7 +137,7 @@ fun AppearanceScreen(
 
         ReadingSection()
 
-        FolioHeading("Widgets")
+        FolioHeading(stringResource(R.string.appearance_widgets_heading))
         FolioGroup {
             item {
                 FolioSwitchRow(
@@ -139,14 +146,14 @@ fun AppearanceScreen(
                     checked = hideWidgetAmounts,
                     onCheckedChange = onHideWidgetAmounts,
                     icon = Icons.Outlined.VisibilityOff,
-                    describe = "Hide amounts in widgets",
+                    describe = stringResource(R.string.hide_amounts_in_widgets),
                 )
             }
         }
 
         // A preview, because a colour choice you cannot see the effect of is a colour choice
         // people make once and never revisit.
-        FolioHeading("Preview")
+        FolioHeading(stringResource(R.string.appearance_preview_heading))
         FolioGroup {
             item {
                 FolioBody {
@@ -156,8 +163,16 @@ fun AppearanceScreen(
                     AmountRow("Expenses:Food:Groceries", "262.00", Color.Unspecified)
                     AmountRow("Assets:Bank:Checking", "-262.00", Color.Unspecified)
                     LedgerHairline()
-                    AmountRow("More than last month", "+40.00", BeancountTheme.ledger.positive)
-                    AmountRow("Less than last month", "-15.00", BeancountTheme.ledger.negative)
+                    AmountRow(
+                        stringResource(R.string.appearance_preview_more),
+                        "+40.00",
+                        BeancountTheme.ledger.positive,
+                    )
+                    AmountRow(
+                        stringResource(R.string.appearance_preview_less),
+                        "-15.00",
+                        BeancountTheme.ledger.negative,
+                    )
                 }
             }
         }
@@ -190,7 +205,10 @@ private fun PaletteChoices() {
     val selected = (colours[projectId] ?: controls.settings.colourOf(projectId)) as? ProjectColour.Palette
     FolioBody {
         Text(
-            "Accent for ${controls.projectTitle ?: "this ledger"}",
+            stringResource(
+                R.string.appearance_accent_for,
+                controls.projectTitle ?: stringResource(R.string.appearance_this_ledger),
+            ),
             style = MaterialTheme.typography.titleSmall,
         )
         AccentChoices(selected = selected?.palette) {
@@ -209,26 +227,26 @@ private fun ReadingSection() {
         controls.settings.setComfort(next)
         controls.onChanged()
     }
-    FolioHeading("Reading")
+    FolioHeading(stringResource(R.string.appearance_reading_heading))
     FolioGroup {
         item {
             FolioSwitchRow(
                 title = stringResource(R.string.higher_contrast),
-                detail = "Stronger text and rules than the app's own.",
+                detail = stringResource(R.string.appearance_contrast_detail),
                 checked = comfort.highContrast,
                 onCheckedChange = { change(comfort.copy(highContrast = it)) },
                 icon = Icons.Outlined.Contrast,
-                describe = "Higher contrast",
+                describe = stringResource(R.string.higher_contrast),
             )
         }
         item {
             FolioSwitchRow(
                 title = stringResource(R.string.larger_figures),
-                detail = "Amounts a size larger than the system text size gives them.",
+                detail = stringResource(R.string.appearance_large_figures_detail),
                 checked = comfort.largeFigures,
                 onCheckedChange = { change(comfort.copy(largeFigures = it)) },
                 icon = Icons.Outlined.FormatSize,
-                describe = "Larger figures",
+                describe = stringResource(R.string.larger_figures),
             )
         }
         item {
@@ -238,17 +256,17 @@ private fun ReadingSection() {
                 checked = comfort.compactRows,
                 onCheckedChange = { change(comfort.copy(compactRows = it)) },
                 icon = Icons.Outlined.ViewList,
-                describe = "Compact rows",
+                describe = stringResource(R.string.compact_rows),
             )
         }
         item {
             FolioSwitchRow(
                 title = stringResource(R.string.reduce_motion),
-                detail = "No animation in the app, whatever the system's animation setting is.",
+                detail = stringResource(R.string.appearance_reduce_motion_detail),
                 checked = comfort.reduceMotion,
                 onCheckedChange = { change(comfort.copy(reduceMotion = it)) },
                 icon = Icons.Outlined.MotionPhotosOff,
-                describe = "Reduce motion",
+                describe = stringResource(R.string.reduce_motion),
             )
         }
         item {
@@ -259,16 +277,18 @@ private fun ReadingSection() {
                     modifier = Modifier.selectableGroup(),
                 ) {
                     ChangeMarks.entries.forEach { marks ->
+                        val markLabel = stringResource(marks.labelRes())
+                        val markCd = stringResource(R.string.appearance_change_marks_cd, markLabel)
                         androidx.compose.material3.FilterChip(
                             selected = comfort.changeMarks == marks,
                             onClick = { change(comfort.copy(changeMarks = marks)) },
-                            label = { Text(marks.label) },
-                            modifier = Modifier.semantics { contentDescription = "Marking changes: ${marks.label}" },
+                            label = { Text(markLabel) },
+                            modifier = Modifier.semantics { contentDescription = markCd },
                         )
                     }
                 }
                 Text(
-                    comfort.changeMarks.detail,
+                    stringResource(comfort.changeMarks.detailRes()),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -288,10 +308,12 @@ private fun AccentChoices(selected: AccentPalette?, onSelect: (AccentPalette) ->
     ) {
         AccentPalette.entries.forEach { palette ->
             val picked = selected == palette
+            val paletteLabel = stringResource(palette.labelRes())
+            val paletteCd = stringResource(R.string.appearance_accent_cd, paletteLabel)
             Column(
                 modifier = Modifier
                     .selectable(selected = picked, onClick = { onSelect(palette) }, role = Role.RadioButton)
-                    .semantics { contentDescription = "Accent: ${palette.label}" }
+                    .semantics { contentDescription = paletteCd }
                     .heightIn(min = 48.dp)
                     .widthIn(min = 56.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -315,7 +337,7 @@ private fun AccentChoices(selected: AccentPalette?, onSelect: (AccentPalette) ->
                         )
                     }
                 }
-                Text(palette.label, style = MaterialTheme.typography.labelSmall)
+                Text(paletteLabel, style = MaterialTheme.typography.labelSmall)
             }
         }
     }
@@ -334,10 +356,11 @@ private fun ThemeSwatch(
 ) {
     val light = LightColours
     val dark = DarkColours
+    val themeCd = stringResource(R.string.appearance_theme_cd, stringResource(option.fullLabelRes()))
     Column(
         modifier = modifier
             .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
-            .semantics { contentDescription = "Theme: ${option.label}" }
+            .semantics { contentDescription = themeCd }
             .heightIn(min = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Measure.tight),
@@ -380,7 +403,7 @@ private fun ThemeSwatch(
                 )
             }
             Text(
-                if (option == ThemeChoice.SYSTEM) "System" else option.label,
+                stringResource(option.shortLabelRes()),
                 style = if (selected) {
                     MaterialTheme.typography.labelLargeEmphasized
                 } else {
@@ -390,6 +413,45 @@ private fun ThemeSwatch(
             )
         }
     }
+}
+
+@StringRes
+private fun ThemeChoice.shortLabelRes(): Int = when (this) {
+    ThemeChoice.SYSTEM -> R.string.appearance_theme_system
+    ThemeChoice.LIGHT -> R.string.appearance_theme_light
+    ThemeChoice.DARK -> R.string.appearance_theme_dark
+    ThemeChoice.BLACK -> R.string.appearance_theme_black
+}
+
+@StringRes
+private fun ThemeChoice.fullLabelRes(): Int = when (this) {
+    ThemeChoice.SYSTEM -> R.string.appearance_theme_follow_system
+    ThemeChoice.LIGHT -> R.string.appearance_theme_light
+    ThemeChoice.DARK -> R.string.appearance_theme_dark
+    ThemeChoice.BLACK -> R.string.appearance_theme_black
+}
+
+@StringRes
+private fun AccentPalette.labelRes(): Int = when (this) {
+    AccentPalette.TEAL -> R.string.accent_teal
+    AccentPalette.INDIGO -> R.string.accent_indigo
+    AccentPalette.PLUM -> R.string.accent_plum
+    AccentPalette.OCHRE -> R.string.accent_ochre
+    AccentPalette.SLATE -> R.string.accent_slate
+}
+
+@StringRes
+private fun ChangeMarks.labelRes(): Int = when (this) {
+    ChangeMarks.OFF -> R.string.change_marks_off
+    ChangeMarks.SUBTLE -> R.string.change_marks_subtle
+    ChangeMarks.CLEAR -> R.string.change_marks_clear
+}
+
+@StringRes
+private fun ChangeMarks.detailRes(): Int = when (this) {
+    ChangeMarks.OFF -> R.string.change_marks_off_detail
+    ChangeMarks.SUBTLE -> R.string.change_marks_subtle_detail
+    ChangeMarks.CLEAR -> R.string.change_marks_clear_detail
 }
 
 /** A page in miniature: paper, the margin rule, two lines of words and a figure at the end. */

@@ -91,12 +91,14 @@ fun ScriptRunnerScreen(
         }
 
         if (running != null) {
+            val runningCd = stringResource(R.string.scripts_running_cd, running)
+            val cancelCd = stringResource(R.string.scripts_cancel_cd)
             Text(
-                "Running $running…",
+                stringResource(R.string.scripts_running, running),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.semantics {
                     liveRegion = LiveRegionMode.Polite
-                    contentDescription = "Running the script $running"
+                    contentDescription = runningCd
                 },
             )
             WorkingBar()
@@ -106,15 +108,16 @@ fun ScriptRunnerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .semantics { contentDescription = "Cancel the running script" },
+                    .semantics { contentDescription = cancelCd },
             ) { Text(stringResource(R.string.cancel)) }
         } else {
+            val pickCd = stringResource(R.string.scripts_pick_cd)
             Button(
                 onClick = onPick,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
-                    .semantics { contentDescription = "Choose a script file and run it" },
+                    .semantics { contentDescription = pickCd },
             ) { Text(stringResource(R.string.choose_a_script)) }
         }
 
@@ -130,7 +133,7 @@ fun ScriptRunnerScreen(
         outcome?.let { Outcome(it) }
 
         if (saved.isNotEmpty()) {
-            FolioHeading("Your scripts")
+            FolioHeading(stringResource(R.string.scripts_your_scripts))
             FolioGroup {
                 saved.forEach { script ->
                     item { SavedScriptCard(script, running == null, onRunSaved, onForgetSaved) }
@@ -162,11 +165,13 @@ private fun SavedScriptCard(
     var confirming by androidx.compose.runtime.remember(script.id) {
         androidx.compose.runtime.mutableStateOf(false)
     }
+    val runCd = stringResource(R.string.scripts_run_saved_cd, script.name)
+    val removeCd = stringResource(R.string.scripts_remove_saved_cd, script.name)
     if (confirming) {
         ConfirmRemoval(
-            title = "Remove \"${script.name}\"?",
+            title = stringResource(R.string.scripts_remove_title, script.name),
             body = stringResource(R.string.scripts_remove_body),
-            action = "Remove",
+            action = stringResource(R.string.remove),
             onConfirm = { onForget(script.id) },
             onDismiss = { confirming = false },
         )
@@ -190,15 +195,11 @@ private fun SavedScriptCard(
             Button(
                 onClick = { onRun(script.id) },
                 enabled = runnable,
-                modifier = Modifier.semantics {
-                    contentDescription = "Run the saved script ${script.name}"
-                },
+                modifier = Modifier.semantics { contentDescription = runCd },
             ) { Text(stringResource(R.string.run)) }
             OutlinedButton(
                 onClick = { confirming = true },
-                modifier = Modifier.semantics {
-                    contentDescription = "Remove the saved script ${script.name}"
-                },
+                modifier = Modifier.semantics { contentDescription = removeCd },
             ) { Text(stringResource(R.string.remove)) }
         }
     }
@@ -210,21 +211,36 @@ private fun dateOf(epochMillis: Long): String =
 
 @Composable
 private fun Outcome(outcome: ScriptOutcome) {
+    val summary = outcome.localizedSummary()
+    val outcomeCd = stringResource(R.string.scripts_outcome_cd, outcome.name, summary)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Notice(
             if (outcome.ok) NoticeTone.QUIET else NoticeTone.PROBLEM,
             modifier = Modifier.semantics {
                 liveRegion = LiveRegionMode.Polite
-                contentDescription = "${outcome.name}: ${outcome.summary()}"
+                contentDescription = outcomeCd
             },
         ) {
             run {
                 Text(outcome.name, style = MaterialTheme.typography.titleSmall)
-                Text(outcome.summary(), style = MaterialTheme.typography.bodyMedium)
+                Text(summary, style = MaterialTheme.typography.bodyMedium)
             }
         }
         ScriptTerminal(outcome)
     }
+}
+
+@Composable
+private fun ScriptOutcome.localizedSummary(): String = when {
+    cancelled && overranByMs > 500 ->
+        stringResource(R.string.scripts_outcome_stopped_overran, overranByMs / 1000)
+    cancelled -> stringResource(R.string.scripts_outcome_stopped)
+    timedOut && overranByMs > 500 ->
+        stringResource(R.string.scripts_outcome_timeout_overran, overranByMs / 1000)
+    timedOut -> stringResource(R.string.scripts_outcome_timeout)
+    ok && output.isBlank() -> stringResource(R.string.scripts_outcome_finished_empty, durationMs)
+    ok -> stringResource(R.string.scripts_outcome_finished, durationMs)
+    else -> "$errorType: $error"
 }
 
 /**
@@ -245,6 +261,7 @@ private fun ScriptTerminal(outcome: ScriptOutcome) {
     val fault = androidx.compose.ui.graphics.Color(0xFFFFB4A9)
     val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
     val lines = outcome.output.trimEnd()
+    val outputCd = stringResource(R.string.scripts_output_cd, outcome.name)
     androidx.compose.foundation.layout.Box(
         Modifier
             .fillMaxWidth()
@@ -254,7 +271,7 @@ private fun ScriptTerminal(outcome: ScriptOutcome) {
                 androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
             )
             .padding(12.dp)
-            .semantics { contentDescription = "Output of ${outcome.name}" },
+            .semantics { contentDescription = outputCd },
     ) {
         androidx.compose.foundation.text.selection.SelectionContainer {
             Column(
@@ -289,6 +306,7 @@ private fun LiveTerminal(name: String) {
     val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
     val scroll = rememberScrollState()
     val following = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+    val liveOutputCd = stringResource(R.string.scripts_live_output_cd, name)
     androidx.compose.runtime.LaunchedEffect(scroll.value, scroll.maxValue) {
         // At (or near) the bottom means "follow"; anywhere else means the person is reading.
         following.value = scroll.maxValue - scroll.value < 48
@@ -305,13 +323,13 @@ private fun LiveTerminal(name: String) {
                 androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
             )
             .padding(12.dp)
-            .semantics { contentDescription = "Output of $name so far" },
+            .semantics { contentDescription = liveOutputCd },
     ) {
         androidx.compose.foundation.text.selection.SelectionContainer {
             Column(Modifier.verticalScroll(scroll).horizontalScroll(rememberScrollState())) {
                 Text("$ python $name", style = mono, color = dim)
                 Text(
-                    text.trimEnd().ifEmpty { "(nothing printed yet)" },
+                    text.trimEnd().ifEmpty { stringResource(R.string.scripts_nothing_printed_yet) },
                     style = mono,
                     color = if (text.isEmpty()) dim else ink,
                 )

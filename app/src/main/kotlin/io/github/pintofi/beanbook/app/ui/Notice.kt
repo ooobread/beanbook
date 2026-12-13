@@ -45,10 +45,20 @@ private val ERROR_STARTS = listOf(
     "Not ", "Could not", "Couldn't", "Can't", "Cannot", "Failed", "Unable", "Refused", "Wrong ",
     "That is not", "That did not", "That was not", "Something went wrong",
     "Nothing changed:", "Nothing changed.\n", "Nothing was installed",
+    "未保存", "尚未保存", "未导入", "未能", "未安装", "未更改", "未删除", "未取消关联", "未重新归档",
+    "未恢复", "未导出", "未连接", "无法", "不能", "失败", "已拒绝", "拒绝", "错误", "密码不正确",
+    "不是", "出错", "无变化", "没有任何变化", "没有保存", "没有导入", "没有安装",
 )
-private val ERROR_WORDS = listOf(" failed", " was refused", " went wrong", " could not", " cannot ", " did not load")
+private val ERROR_WORDS = listOf(
+    " failed", " was refused", " went wrong", " could not", " cannot ", " did not load",
+    "失败", "被拒绝", "拒绝了", "出错", "无法", "未能加载", "未能读取", "校验未通过",
+)
 private val SUCCESS_STARTS = listOf(
     "Imported", "Saved", "Deleted", "Moved", "Restored", "Renamed", "Done", "Exported", "Copied", "Added",
+    "已导入", "已保存", "已删除", "已移", "已恢复", "已重命名", "已完成", "已导出", "已复制", "已添加",
+    "已打开", "已关闭", "已更新", "已启用", "已停用", "已创建", "已同步", "已清空", "已重置", "已应用",
+    "已卸载", "已安装", "已移除", "已开立", "已销户", "已备份", "已归档", "已将", "已取消关联",
+    "已解决", "已替换", "已回退", "已开启",
 )
 
 /**

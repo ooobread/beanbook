@@ -72,12 +72,13 @@ internal fun TemplatePicker(
     if (templates.isEmpty()) return
     val ordered = remember(templates) { templates.sortedBy { it.name.lowercase() } }
     var open by rememberSaveable { mutableStateOf(false) }
+    val templatesBtnCd = stringResource(R.string.templates_btn_cd, ordered.size)
     OutlinedButton(
         onClick = { open = true },
         modifier = modifier.semantics {
-            contentDescription = "Templates, ${ordered.size} saved. Choose, rename or delete one"
+            contentDescription = templatesBtnCd
         },
-    ) { Text("Templates (${ordered.size})") }
+    ) { Text(stringResource(R.string.templates_btn, ordered.size)) }
     if (open) {
         TemplateSheet(
             templates = ordered,
@@ -110,9 +111,11 @@ private fun TemplateSheet(
         templates.filter { template -> words.all { template.searchText().contains(it, ignoreCase = true) } }
     }
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet) {
+        val searchTemplatesCd = stringResource(R.string.templates_search_cd)
+        val startTemplateCd = stringResource(R.string.templates_start_from_cd)
         Column(modifier = Modifier.padding(horizontal = Measure.gutter)) {
             Text(
-                "Templates",
+                stringResource(R.string.templates_title),
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.semantics { heading() },
             )
@@ -125,11 +128,14 @@ private fun TemplateSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = Measure.snug)
-                        .semantics { contentDescription = "Search the saved templates" },
+                        .semantics { contentDescription = searchTemplatesCd },
                 )
             }
             if (shown.isEmpty()) {
-                Text("No template matches \"${query.trim()}\".", modifier = Modifier.padding(vertical = Measure.indent))
+                Text(
+                    stringResource(R.string.templates_no_match, query.trim()),
+                    modifier = Modifier.padding(vertical = Measure.indent),
+                )
             }
             LazyColumn(modifier = Modifier.heightIn(max = 480.dp)) {
                 items(shown, key = { it.name }) { template ->
@@ -138,7 +144,7 @@ private fun TemplateSheet(
                         supportingContent = templateDetail(template, "\n")?.let { hint -> { Text(hint) } },
                         trailingContent = { TemplateActionButtons(template, editing) },
                         modifier = Modifier
-                            .clickable(role = Role.Button, onClickLabel = "Start the entry from this template") {
+                            .clickable(role = Role.Button, onClickLabel = startTemplateCd) {
                                 scope.launch { sheet.hide() }.invokeOnCompletion { onChoose(template) }
                             },
                     )
@@ -170,7 +176,7 @@ private fun RenameTemplateDialog(
     val clash = taken.any { it.equals(trimmed, ignoreCase = true) && !it.equals(template.name, ignoreCase = true) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Rename the template ${template.name}") },
+        title = { Text(stringResource(R.string.templates_rename_title, template.name)) },
         text = {
             OutlinedTextField(
                 value = name,
@@ -228,12 +234,12 @@ internal fun TemplateActionButtons(template: EntryTemplate, editing: TemplateEdi
             val icon = if (every == null) Icons.Outlined.NotificationAdd else Icons.Filled.NotificationsActive
             Icon(icon, contentDescription = null)
         }
-        val rename = "Rename the template ${template.name}"
+        val rename = stringResource(R.string.templates_rename_title, template.name)
         IconButton(
             onClick = { editing.renaming = template },
             modifier = Modifier.semantics { contentDescription = rename },
         ) { Icon(Icons.Filled.Edit, contentDescription = null) }
-        val describe = "Delete the template ${template.name}"
+        val describe = stringResource(R.string.templates_delete_cd, template.name)
         IconButton(
             onClick = { editing.deleting = template },
             modifier = Modifier.semantics { contentDescription = describe },
@@ -277,7 +283,7 @@ internal fun TemplateEditingDialogs(
     editing.deleting?.let { template ->
         AlertDialog(
             onDismissRequest = { editing.deleting = null },
-            title = { Text("Delete the template ${template.name}?") },
+            title = { Text(stringResource(R.string.templates_delete_title, template.name)) },
             text = {
                 val note = stringResource(R.string.entries_you_have_already_saved_are_not_c)
                 Text(if (template.repeat == null) note else "$note ${stringResource(R.string.reminder_delete_note)}")

@@ -1,6 +1,8 @@
 package io.github.pintofi.beanbook.app.engine
 
+import android.content.Context
 import android.util.Log
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.ui.EditableFile
 import io.github.pintofi.beanbook.app.ui.EditorState
 import io.github.pintofi.beanbook.core.data.DraftStore
@@ -32,6 +34,7 @@ class EditorController(
     private val drafts: DraftStore,
     private val scope: CoroutineScope,
     /** Told when a save committed, so an Undo can be offered for it. */
+    private val context: Context? = null,
     private val onCommitted: (projectId: String, result: WriteResult.Committed) -> Unit = { _, _ -> },
 ) {
     private val _state = MutableStateFlow<EditorState>(EditorState.Idle)
@@ -116,11 +119,12 @@ class EditorController(
 
     fun save(projectId: String, onSaved: () -> Unit) {
         val editing = _state.value as? EditorState.Editing ?: return
+        val savingLabel = context?.getString(R.string.editor_saving) ?: SAVING
         // One save at a time: a second tap while the first runs would be refused as stale,
         // after the first had succeeded, and its message would replace "Saved.".
-        if (_message.value == SAVING) return
+        if (_message.value == savingLabel) return
         scope.launch {
-            _message.value = SAVING
+            _message.value = savingLabel
             val result = writer.replace(
                 projectId = projectId,
                 file = File(editing.file.absolutePath),
@@ -154,15 +158,24 @@ class EditorController(
                         }
                     }
                     onSaved()
-                    if (result.warnings.isEmpty()) "Saved."
-                    else "Saved. Beancount reports ${result.warnings.size} error(s); see above."
+                    if (result.warnings.isEmpty()) {
+                        context?.getString(R.string.editor_saved) ?: "Saved."
+                    } else {
+                        context?.resources?.getQuantityString(
+                            R.plurals.editor_saved_with_errors,
+                            result.warnings.size,
+                            result.warnings.size,
+                        ) ?: "Saved. Beancount reports ${result.warnings.size} error(s); see above."
+                    }
                 }
 
                 is WriteResult.Refused ->
-                    "Not saved: ${result.reason}. Your text is still here; nothing was overwritten."
+                    context?.getString(R.string.editor_not_saved_refused, result.reason)
+                        ?: "Not saved: ${result.reason}. Your text is still here; nothing was overwritten."
 
                 is WriteResult.RolledBack ->
-                    "Not saved: ${result.reason}. The file is unchanged."
+                    context?.getString(R.string.editor_not_saved_rolled_back, result.reason)
+                        ?: "Not saved: ${result.reason}. The file is unchanged."
             }
             Log.i(TAG, "raw edit ${editing.file.relativePath}: ${_message.value}")
         }

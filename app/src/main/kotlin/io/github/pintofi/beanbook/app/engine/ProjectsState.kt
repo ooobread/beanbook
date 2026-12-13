@@ -1,6 +1,9 @@
 package io.github.pintofi.beanbook.app.engine
 
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.localized
 import io.github.pintofi.beanbook.app.plainReason
+import io.github.pintofi.beanbook.app.storage.ContextHolder
 import android.content.ContentResolver
 import android.net.Uri
 import android.util.Log
@@ -42,6 +45,8 @@ class ProjectsState(
     /** Re-reads the preference files a restore replaced, so the running app shows them and keeps them. */
     private val reloadPreferences: () -> Unit = {},
 ) {
+    private val context get() = ContextHolder.require()
+
     private val _projects = MutableStateFlow<List<ProjectSummary>>(emptyList())
     val projects: StateFlow<List<ProjectSummary>> = _projects.asStateFlow()
 
@@ -129,7 +134,7 @@ class ProjectsState(
         // Deleted when the import ends, whatever happens: it is a whole copy of the ledger.
         if (!copyChosen(resolver, archive, local)) {
             local.delete()
-            _message.value = "Could not read that: could not read the chosen file"
+            _message.value = context.getString(R.string.projects_read_chosen_failed)
             return
         }
         // A backup is restored, not imported: its files sit under project/ beside a manifest.
@@ -139,7 +144,7 @@ class ProjectsState(
             return
         }
         local.delete()
-        _message.value = "That is not a Beanbook backup. To import a ledger, select its Beancount file instead."
+        _message.value = context.getString(R.string.projects_not_a_backup)
     }
 
     private fun copyChosen(resolver: ContentResolver, from: Uri, to: File): Boolean = runCatching {
@@ -154,7 +159,7 @@ class ProjectsState(
     private fun bringBackAppData(result: io.github.pintofi.beanbook.core.data.RestoredNew.Restored): String {
         val dir = result.appDataStaging ?: return ""
         return runCatching {
-            val stateDir = io.github.pintofi.beanbook.app.storage.ContextHolder.require().filesDir.resolve("state")
+            val stateDir = context.filesDir.resolve("state")
             val restorer = io.github.pintofi.beanbook.app.backup.AppDataRestorer(workspace, stateDir)
             val keys = restorer.preview(dir, result.projectId)
                 .filter { it.group in AUTOMATIC && it.selectable }.map { it.key }.toSet()
@@ -162,9 +167,10 @@ class ProjectsState(
             val applied = restorer.apply(dir, result.projectId, keys, clash)
             if (applied.needsRestart) reloadPreferences()
             val others = result.manifest.appData.any { it.group !in AUTOMATIC && it.group != AppDataGroup.CATALOGUE }
-            (applied.describe()?.let { " $it" }.orEmpty()) +
-                if (others) " Its scripts, preferences and server address were left out." else ""
-        }.getOrElse { " The app data in the backup could not be brought back: ${it.plainReason()}." }
+            val appliedNote = applied.localized(context)?.let { " $it" }.orEmpty()
+            val othersNote = if (others) " " + context.getString(R.string.projects_app_data_others_left_out) else ""
+            appliedNote + othersNote
+        }.getOrElse { " " + context.getString(R.string.projects_app_data_failed, it.plainReason(context)) }
             .also { dir.deleteRecursively() }
     }
 
@@ -176,7 +182,7 @@ class ProjectsState(
         heldBackup?.delete()
         heldBackup = null
         _backupLocked.value = false
-        _message.value = "Nothing was restored."
+        _message.value = context.getString(R.string.projects_nothing_restored)
     }
 
     /** Restores the held backup as a project of its own, asking for a passphrase when it needs one. */
@@ -184,13 +190,13 @@ class ProjectsState(
         val archive = heldBackup ?: return
         val firstRun = activeId.value == null || onboarding.value
         if (!importing.compareAndSet(false, true)) {
-            _message.value = "Still importing the last one. Wait for it to finish."
+            _message.value = context.getString(R.string.projects_still_importing)
             return
         }
         val own = passphrase?.copyOf()
         scope.launch {
             try {
-                _message.value = "Restoring the backup…"
+                _message.value = context.getString(R.string.projects_restoring_backup)
                 val outcome = withContext(Dispatchers.IO) {
                     runCatching { restores.restoreAsNew(archive, own, if (own == null) null else derivation) }
                 }
@@ -206,9 +212,14 @@ class ProjectsState(
                                 refresh()
                                 if (!firstRun) open(result.projectId)
                                 onOpened(result.projectId)
-                                _message.value = "Restored ${result.manifest.files.size} file(s) as " +
-                                    "${result.manifest.projectTitle}." +
-                                    (result.plugins.describe()?.let { " $it" } ?: "") + appDataNote
+                                val head = context.resources.getQuantityString(
+                                    R.plurals.projects_restored_as,
+                                    result.manifest.files.size,
+                                    result.manifest.files.size,
+                                    result.manifest.projectTitle,
+                                )
+                                val pluginNote = result.plugins.localized(context)?.let { " $it" }.orEmpty()
+                                _message.value = head + pluginNote + appDataNote
                             }
                             is io.github.pintofi.beanbook.core.data.RestoredNew.Refused -> {
                                 val asks = result.problems.any {
@@ -220,7 +231,7 @@ class ProjectsState(
                                     heldBackup = null
                                     withContext(Dispatchers.IO) { archive.delete() }
                                 }
-                                _message.value = result.problems.first().describe()
+                                _message.value = result.problems.first().localized(context)
                             }
                         }
                     },
@@ -229,7 +240,8 @@ class ProjectsState(
                         heldBackup = null
                         _backupLocked.value = false
                         withContext(Dispatchers.IO) { archive.delete() }
-                        _message.value = "Could not restore that: ${error.message ?: "unknown error"}"
+                        val reason = error.message ?: context.getString(R.string.unknown_error)
+                        _message.value = context.getString(R.string.projects_restore_failed, reason)
                     },
                 )
             } finally {
@@ -252,11 +264,11 @@ class ProjectsState(
      */
     fun exportFolder(resolver: ContentResolver, tree: Uri, projectId: String? = activeId.value) {
         if (projectId == null) {
-            _message.value = "Open a ledger before exporting a copy of it."
+            _message.value = context.getString(R.string.projects_open_before_export)
             return
         }
         scope.launch {
-            _message.value = "Writing…"
+            _message.value = context.getString(R.string.projects_writing)
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
                     ProjectExporter(workspace).exportFolder(projectId, SafExportTarget(resolver, tree))
@@ -264,18 +276,22 @@ class ProjectsState(
             }
             _message.value = outcome.fold(
                 onSuccess = { count ->
-                    "Exported $count file(s). This copy is not kept in step with the " +
-                        "original; use Mirror for that."
+                    context.resources.getQuantityString(R.plurals.projects_exported, count, count)
                 },
                 onFailure = {
                     // Named rather than generic: SAF providers fail for reasons the user can
                     // usually act on, and "export failed" tells them nothing.
-                    val why = it.message ?: it::class.simpleName
+                    val why = it.message ?: it::class.simpleName.orEmpty()
                     val written = (it as? io.github.pintofi.beanbook.core.data.ProjectExporter.Stopped)?.written ?: 0
                     if (written > 0) {
-                        "Export stopped after $written file(s): $why. The folder holds a partial copy."
+                        context.resources.getQuantityString(
+                            R.plurals.projects_export_stopped,
+                            written,
+                            written,
+                            why,
+                        )
                     } else {
-                        "Nothing was exported: $why"
+                        context.getString(R.string.projects_nothing_exported, why)
                     }
                 },
             )
@@ -307,12 +323,12 @@ class ProjectsState(
         // setup's last page says what came in and asks what to do next.
         val firstRun = activeId.value == null || onboarding.value
         if (!importing.compareAndSet(false, true)) {
-            _message.value = "Still importing the last one. Wait for it to finish."
+            _message.value = context.getString(R.string.projects_still_importing)
             return
         }
         scope.launch {
             try {
-                _message.value = "Importing…"
+                _message.value = context.getString(R.string.projects_importing)
                 val outcome = withContext(Dispatchers.IO) {
                     runCatching {
                         try {
@@ -332,19 +348,29 @@ class ProjectsState(
                                 refresh()
                                 if (!firstRun) open(id)
                                 onOpened(id)
-                                "Imported ${result.fileCount} ${if (result.fileCount == 1) "file" else "files"}."
+                                context.resources.getQuantityString(
+                                    R.plurals.projects_imported,
+                                    result.fileCount,
+                                    result.fileCount,
+                                )
                             }
-                            is ImportResult.Rejected ->
-                                "Not imported. " + result.problems.take(3)
-                                    .joinToString("; ") { it.describe() } +
-                                    if (result.problems.size > 3) " (and ${result.problems.size - 3} more)" else ""
+                            is ImportResult.Rejected -> {
+                                val listed = result.problems.take(3).joinToString("; ") { it.localized(context) } +
+                                    if (result.problems.size > 3) {
+                                        context.getString(R.string.projects_and_more_problems, result.problems.size - 3)
+                                    } else {
+                                        ""
+                                    }
+                                context.getString(R.string.projects_not_imported, listed)
+                            }
                             is ImportResult.NoLedgerFound ->
-                                "Nothing was imported: the Beancount file you selected could not be read."
+                                context.getString(R.string.projects_nothing_imported)
                         }
                     },
                     onFailure = { error ->
                         Log.w(TAG, "import failed", error)
-                        "Could not read that: ${error.message ?: "unknown error"}"
+                        val reason = error.message ?: context.getString(R.string.unknown_error)
+                        context.getString(R.string.projects_import_read_failed, reason)
                     },
                 )
             } finally {
@@ -364,7 +390,7 @@ class ProjectsState(
             val trashed = withContext(Dispatchers.IO) { registry.moveToTrash(projectId) }
             refresh()
             if (wasOpen) activeId.value?.let(onNowOpen)
-            _message.value = "Moved to the trash. Nothing was deleted from any export you made."
+            _message.value = context.getString(R.string.projects_moved_to_trash)
             Log.i(TAG, "project moved to trash: ${trashed.name}")
         }
     }
@@ -381,9 +407,13 @@ class ProjectsState(
             _message.value = outcome.fold(
                 onSuccess = { id ->
                     val wanted = folder.substringBeforeLast('-')
-                    if (id == wanted) "Restored \"$id\"." else "Restored as \"$id\", because \"$wanted\" is in use."
+                    if (id == wanted) {
+                        context.getString(R.string.projects_restored_id, id)
+                    } else {
+                        context.getString(R.string.projects_restored_renamed, id, wanted)
+                    }
                 },
-                onFailure = { "Not restored: ${it.plainReason()}" },
+                onFailure = { context.getString(R.string.projects_not_restored, it.plainReason(context)) },
             )
             outcome.getOrNull()?.let(onRestored)
         }
@@ -394,7 +424,7 @@ class ProjectsState(
         scope.launch {
             withContext(Dispatchers.IO) { registry.deleteFromTrash(folder) }
             refresh()
-            _message.value = "Deleted for good."
+            _message.value = context.getString(R.string.projects_deleted_forever)
         }
     }
 
@@ -403,7 +433,7 @@ class ProjectsState(
         scope.launch {
             val count = withContext(Dispatchers.IO) { registry.emptyTrash() }
             refresh()
-            _message.value = "Emptied the trash: $count ledger${if (count == 1) "" else "s"} deleted for good."
+            _message.value = context.resources.getQuantityString(R.plurals.projects_trash_emptied, count, count)
         }
     }
 

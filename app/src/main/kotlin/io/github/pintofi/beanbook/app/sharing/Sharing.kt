@@ -128,7 +128,7 @@ class SharingState(
     /** Starts sharing with the saved sign-in. */
     fun start(requested: ShareAccess = ShareAccess.READ_ONLY) {
         if (!settings.hasCredentials) {
-            _status.value = SharingStatus.Failed("Set a username and password first.")
+            _status.value = SharingStatus.Failed(context.getString(R.string.sharing_set_credentials_first))
             return
         }
         wanted = true
@@ -145,7 +145,9 @@ class SharingState(
                 when (status) {
                     is EngineStatus.Serving -> share()
                     is EngineStatus.Failed ->
-                        _status.value = SharingStatus.Failed("Reports could not start: ${status.message}")
+                        _status.value = SharingStatus.Failed(
+                            context.getString(R.string.sharing_reports_failed, status.message),
+                        )
                     else -> if (_status.value is SharingStatus.On) _status.value = SharingStatus.Starting
                 }
             }
@@ -175,9 +177,7 @@ class SharingState(
     private suspend fun doShare() {
         val host = wifiAddress()
         if (host == null) {
-            _status.value = SharingStatus.Failed(
-                "Not connected to Wi-Fi. Sharing needs a Wi-Fi or wired network the other devices are on.",
-            )
+            _status.value = SharingStatus.Failed(context.getString(R.string.sharing_no_wifi))
             return
         }
         val username = settings.username ?: return
@@ -206,7 +206,9 @@ class SharingState(
                 }.onFailure { Diagnostics.w(TAG, "no foreground service for sharing", it) }
             }
             .onFailure { error ->
-                _status.value = SharingStatus.Failed(error.message ?: "Sharing could not start.")
+                _status.value = SharingStatus.Failed(
+                    error.message ?: context.getString(R.string.sharing_start_failed),
+                )
             }
     }
 
@@ -296,9 +298,10 @@ class SharingService : Service() {
     private fun notification(address: String, editing: Boolean): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) == null) {
+            val channelName = getString(R.string.sharing_channel_name)
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Sharing on Wi-Fi", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Shown for as long as other devices on your network can open your Reports."
+                NotificationChannel(CHANNEL, channelName, NotificationManager.IMPORTANCE_LOW).apply {
+                    description = getString(R.string.sharing_channel_desc)
                     setShowBadge(false)
                 },
             )
@@ -308,15 +311,13 @@ class SharingService : Service() {
             this, 1, Intent(this, SharingService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val textRes = if (editing) R.string.sharing_notif_text_edit else R.string.sharing_notif_text_readonly
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_beanbook)
-            .setContentTitle("Sharing Reports on Wi-Fi")
-            .setContentText(
-                if (editing) "$address · sign-in required · can edit · not encrypted"
-                else "$address · sign-in required · not encrypted",
-            )
+            .setContentTitle(getString(R.string.sharing_notif_title))
+            .setContentText(getString(textRes, address))
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Stop sharing", stop).build())
+            .addAction(Notification.Action.Builder(null, getString(R.string.sharing_notif_stop), stop).build())
             .setOngoing(true)
             .build()
     }

@@ -37,16 +37,17 @@ internal val favaWritePolicies: Map<String, ErrorPolicy> = mapOf(
  * @return "ok", or "error: " and a sentence for the editor to show.
  */
 internal suspend fun BeancountApplication.commitFromFava(write: FavaWrite): String {
-    val policy = favaWritePolicies[write.operation] ?: return "error: That kind of change is not available."
+    val policy = favaWritePolicies[write.operation]
+        ?: return "error: ${getString(R.string.fava_write_not_available)}"
     if (write.viaShare && !sharingState.allowsSharedWrites()) {
-        return "error: Editing from another device is off."
+        return "error: ${getString(R.string.fava_write_shared_off)}"
     }
     // The workspace and the engine can name one folder differently (/data/user/0 and /data/data),
     // and the journal keys a file by its path under the project, so the path is rebuilt from it.
     val canonical = File(write.file).canonicalFile
     val projectId = workspace.listProjects().firstOrNull { id ->
         canonical.path.startsWith(workspace.projectDir(id).canonicalPath + File.separator)
-    } ?: return "error: That file is not in one of your ledgers."
+    } ?: return "error: ${getString(R.string.fava_write_not_in_ledger)}"
     val target = File(
         workspace.projectDir(projectId),
         canonical.relativeTo(workspace.projectDir(projectId).canonicalFile).path,

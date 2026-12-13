@@ -153,10 +153,14 @@ internal class EntryFormState(date: String, commodity: String) {
         else -> true
     }
 
-    /** What [unreadableAmounts] says, for the boxes the person has left (all of them once Save was pressed). */
-    fun shownUnreadableAmounts(): List<String> = rows
+    /** Raw inputs of unreadable amounts for boxes the person has left (all once Save was pressed). */
+    fun shownUnreadableAmountInputs(): List<String> = rows
         .filter { it.amount.isNotBlank() && parseTypedAmount(it.amount) == null && (sayEverything || it.amountLeft) }
-        .map { unreadableAmountMessage(it.amount) }
+        .map { it.amount }
+
+    /** What [unreadableAmounts] says, for the boxes the person has left (all of them once Save was pressed). */
+    fun shownUnreadableAmounts(): List<String> = shownUnreadableAmountInputs()
+        .map { unreadableAmountMessage(it) }
 
     /** The entry the boxes describe. A posting with no account is left out, as it always was. */
     fun draft(): TransactionDraft = TransactionDraft(

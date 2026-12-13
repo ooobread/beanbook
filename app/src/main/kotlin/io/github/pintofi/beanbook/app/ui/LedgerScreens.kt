@@ -1,7 +1,9 @@
 package io.github.pintofi.beanbook.app.ui
 
 import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.labelRes
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.background
@@ -86,12 +88,13 @@ import androidx.compose.ui.graphics.graphicsLayer
  * Amounts are announced with sign and currency in words, and carry an explicit sign in
  * text — never colour alone (docs/ux.md §6).
  */
+@Composable
 private fun Amount.accessibleDescription(
     format: io.github.pintofi.beanbook.core.domain.LedgerFormat =
         io.github.pintofi.beanbook.core.domain.LedgerFormat.PLAIN,
 ): String {
     val sign = when (number.signum()) {
-        -1 -> "minus "
+        -1 -> stringResource(R.string.amount_minus_spoken)
         else -> ""
     }
     // The same digits that are on the screen. Spoken from the raw value, a figure the file
@@ -205,23 +208,23 @@ internal fun PostingLotText(
         }
     }
     if (text.isEmpty()) return
+    val costSpoken = posting.cost?.let { cost ->
+        val heldAt = stringResource(R.string.position_held_at_spoken, cost.amount.accessibleDescription(format))
+        val acquired = cost.date?.let { stringResource(R.string.position_acquired_spoken, it) }.orEmpty()
+        val lot = cost.label?.let { stringResource(R.string.position_lot_spoken, it) }.orEmpty()
+        heldAt + acquired + lot
+    }
+    val priceSpoken = posting.price?.let { price ->
+        stringResource(R.string.position_price_each_spoken, price.accessibleDescription(format))
+    }
+    val spoken = listOfNotNull(costSpoken, priceSpoken).joinToString("; ")
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.End,
         modifier = modifier.fillMaxWidth().semantics {
-            contentDescription = buildString {
-                posting.cost?.let {
-                    append("held at ").append(it.amount.accessibleDescription(format))
-                    it.date?.let { date -> append(", acquired ").append(date) }
-                    it.label?.let { label -> append(", lot ").append(label) }
-                }
-                posting.price?.let {
-                    if (isNotEmpty()) append("; ")
-                    append("at ").append(it.accessibleDescription(format)).append(" each")
-                }
-            }
+            contentDescription = spoken
         },
     )
 }
@@ -304,6 +307,8 @@ fun JournalScreen(
 
     Column(modifier = modifier.fillMaxSize()) {
     if (selecting) {
+        val cancelSelCd = stringResource(R.string.journal_cancel_selection_cd)
+        val deleteSelCd = stringResource(R.string.journal_delete_selected_cd)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -312,53 +317,55 @@ fun JournalScreen(
         ) {
             IconButton(
                 onClick = { picked = emptySet() },
-                modifier = Modifier.semantics { contentDescription = "Cancel selection" },
+                modifier = Modifier.semantics { contentDescription = cancelSelCd },
             ) { Icon(Icons.Filled.Close, contentDescription = null) }
             Text(
-                "${picked.size} selected",
+                stringResource(R.string.journal_selected_count, picked.size),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f)
                     .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
             )
             OutlinedButton(
                 onClick = { confirmingDelete = true },
-                modifier = Modifier.semantics { contentDescription = "Delete the selected entries" },
+                modifier = Modifier.semantics { contentDescription = deleteSelCd },
             ) { Text(stringResource(R.string.delete)) }
         }
     } else {
-    EntryFilterBar(snapshot)
-    BasisChoice(describe = { "Show amounts ${it.label}" })
+        EntryFilterBar(snapshot)
+        BasisChoice(describe = {
+            context.getString(R.string.journal_show_amounts_cd, context.getString(it.labelRes()))
+        })
     }
 
     if (confirmingDelete) {
         val chosen = snapshot.journal.filter { keyOf(it) in picked }
         val count = chosen.size
+        val deleteCd = pluralStringResource(R.plurals.journal_delete_cd, count, count)
+        val fallbackDesc = noDescriptionText()
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmingDelete = false },
-            title = { Text(if (count == 1) "Delete 1 entry?" else "Delete $count entries?") },
+            title = { Text(pluralStringResource(R.plurals.journal_delete_title, count, count)) },
             text = {
                 // Which ones, by date, words and first figure (device audit 2026-10-10): "Delete 1
                 // entry?" alone asked a person to remember what they had selected.
                 Column(verticalArrangement = Arrangement.spacedBy(Measure.snug)) {
                     chosen.take(DELETE_NAMED).forEach { entry ->
                         Text(
-                            entrySummary(entry, snapshot.format),
+                            entrySummary(entry, snapshot.format, fallbackDesc),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                     if (count > DELETE_NAMED) {
                         Text(
-                            "and ${count - DELETE_NAMED} more",
+                            stringResource(R.string.journal_and_more, count - DELETE_NAMED),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Text(
-                        if (count == 1) {
-                            "It is removed from your ledger files."
-                        } else {
-                            "They are removed from your ledger files."
-                        },
+                        stringResource(
+                            if (count == 1) R.string.journal_delete_body_one else R.string.journal_delete_body_other,
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -375,7 +382,7 @@ fun JournalScreen(
                         contentColor = MaterialTheme.colorScheme.error,
                     ),
                     modifier = Modifier.semantics {
-                        contentDescription = if (count == 1) "Delete this entry" else "Delete these $count entries"
+                        contentDescription = deleteCd
                     },
                 ) { Text(stringResource(R.string.delete)) }
             },
@@ -400,9 +407,8 @@ fun JournalScreen(
                 JournalFilterChips(chosen = filter, onChoose = { filter = it })
                 val note = when {
                     snapshot.errors.isEmpty() -> null
-                    count == 0 -> "No error is on a single entry; they are listed above."
-                    count == 1 -> "1 error is on an entry."
-                    else -> "$count errors are on entries."
+                    count == 0 -> stringResource(R.string.journal_errors_none_on_entry)
+                    else -> pluralStringResource(R.plurals.journal_errors_on_entry, count, count)
                 }
                 if (note != null) {
                     Text(
@@ -419,7 +425,7 @@ fun JournalScreen(
             item {
                 EmptyState(
                     title = stringResource(R.string.no_entries_match_these_filters),
-                    detail = "Turn a filter off to see more.",
+                    detail = stringResource(R.string.journal_filter_off_detail),
                     art = EmptyArt.SEARCH,
                     modifier = Modifier.padding(horizontal = Measure.gutter),
                 )
@@ -428,8 +434,8 @@ fun JournalScreen(
         if (found.isEmpty() && query.isNotBlank()) {
             item {
                 EmptyState(
-                    title = "Nothing matches \"$query\"",
-                    detail = "Every word has to appear somewhere in the entry. Try fewer of them.",
+                    title = stringResource(R.string.journal_nothing_matches, query),
+                    detail = stringResource(R.string.journal_nothing_matches_detail),
                     art = EmptyArt.SEARCH,
                     modifier = Modifier.padding(horizontal = Measure.gutter),
                 )
@@ -450,7 +456,7 @@ fun JournalScreen(
                 ) {
                     EmptyState(
                         title = stringResource(R.string.no_transactions_yet),
-                        detail = "Tap + to write your first one.",
+                        detail = stringResource(R.string.journal_empty_detail),
                         art = EmptyArt.SHEET,
                     )
                 }
@@ -498,7 +504,7 @@ fun JournalScreen(
                     shown = (shown + JOURNAL_PAGE).coerceAtMost(found.size)
                 }
                 Text(
-                    text = "$remaining older " + if (remaining == 1) "entry" else "entries",
+                    text = pluralStringResource(R.plurals.journal_older_entries, remaining, remaining),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -523,9 +529,10 @@ private const val DELETE_NAMED = 3
 internal fun entrySummary(
     entry: JournalEntry,
     format: io.github.pintofi.beanbook.core.domain.LedgerFormat,
+    emptyDescription: String = NO_DESCRIPTION,
 ): String = listOfNotNull(
     entry.date,
-    entry.description.ifBlank { NO_DESCRIPTION },
+    entry.description.ifBlank { emptyDescription },
     entry.postings.firstNotNullOfOrNull { it.amount }?.let { format.format(it) },
 ).joinToString(" · ")
 
@@ -560,6 +567,30 @@ private fun JournalRow(
         else -> markForFlag(entry.flag)
     }
     val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val selectActionLabel = stringResource(R.string.journal_select_action)
+    val descriptionText = entry.description.ifBlank { noDescriptionText() }
+    val flagSpoken = if (mark == LedgerMark.PENDING || mark == LedgerMark.FLAGGED) {
+        localizedFlag(entry.flag)
+    } else {
+        null
+    }
+    val errorPrefix = if (errors.isNotEmpty()) {
+        stringResource(
+            if (errors.size == 1) R.string.journal_entry_has_error_cd else R.string.journal_entry_has_errors_cd,
+        )
+    } else {
+        null
+    }
+    val rowCd = buildString {
+        append(entry.date).append(", ").append(descriptionText)
+        if (flagSpoken != null) {
+            append(". ").append(flagSpoken)
+        }
+        if (errorPrefix != null) {
+            append(errorPrefix)
+            append(errors.joinToString(". ") { it.message })
+        }
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -575,7 +606,7 @@ private fun JournalRow(
                 role = Role.Button,
                 onClick = onClick,
                 onLongClick = onLongClick,
-                onLongClickLabel = "Select",
+                onLongClickLabel = selectActionLabel,
                 interactionSource = interactions,
                 indication = androidx.compose.material3.ripple(),
             )
@@ -583,18 +614,7 @@ private fun JournalRow(
             // responds only where the words happen to be is one people tap twice.
             .semantics(mergeDescendants = true) {
                 this.selected = selected
-                contentDescription = buildString {
-                    append(entry.date).append(", ").append(entry.description.ifBlank { NO_DESCRIPTION })
-                    // Said only when it is not the ordinary case, so a page of cleared entries
-                    // is not "cleared" read twenty times.
-                    if (mark == LedgerMark.PENDING || mark == LedgerMark.FLAGGED) {
-                        append(". ").append(describeFlag(entry.flag))
-                    }
-                    if (errors.isNotEmpty()) {
-                        append(if (errors.size == 1) ". Has an error: " else ". Has errors: ")
-                        append(errors.joinToString(". ") { it.message })
-                    }
-                }
+                contentDescription = rowCd
             }
             .padding(horizontal = Measure.gutter, vertical = Measure.rowPadding),
     ) {
@@ -627,7 +647,7 @@ private fun JournalRow(
             // one, next to the mark, so a page of entries stays a page of entries.
             if (errors.isNotEmpty()) {
                 Text(
-                    text = if (errors.size == 1) "Has an error" else "Has ${errors.size} errors",
+                    text = pluralStringResource(R.plurals.journal_has_errors, errors.size, errors.size),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(bottom = Measure.tight),
@@ -635,7 +655,7 @@ private fun JournalRow(
             }
             // The same words the entry page uses when there are none (device audit 2026-10-10).
             Text(
-                entry.description.ifBlank { NO_DESCRIPTION },
+                descriptionText,
                 style = MaterialTheme.typography.bodyLarge,
                 color = if (entry.description.isBlank()) {
                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -656,7 +676,7 @@ private fun JournalRow(
                 // pennant says "marked", this says by what.
                 if (mark == LedgerMark.FLAGGED) {
                     Text(
-                        "Flag ${entry.flag}",
+                        stringResource(R.string.journal_flag_cd, entry.flag.orEmpty()),
                         style = MaterialTheme.typography.labelSmall,
                         color = BeancountTheme.ledger.flagged,
                         modifier = Modifier.padding(start = Measure.gap),
@@ -666,11 +686,11 @@ private fun JournalRow(
                 // item, and the document itself belongs on the detail screen.
                 if (entry.linkedDocuments.isNotEmpty()) {
                     Text(
-                        if (entry.linkedDocuments.size == 1) {
-                            "Has a document"
-                        } else {
-                            "Has ${entry.linkedDocuments.size} documents"
-                        },
+                        pluralStringResource(
+                            R.plurals.journal_has_docs,
+                            entry.linkedDocuments.size,
+                            entry.linkedDocuments.size,
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = BeancountTheme.ledger.rule,
                         modifier = Modifier.padding(start = Measure.gap),
@@ -721,11 +741,12 @@ private fun JournalRow(
                                     AmountText(shown, format = format, style = LedgerType.row)
                                     if (shown != units) {
                                         val unitsText = format.format(units)
+                                        val unitsCd = stringResource(R.string.journal_units_cd, unitsText)
                                         Text(
                                             text = unitsText,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.semantics { contentDescription = "units $unitsText" },
+                                            modifier = Modifier.semantics { contentDescription = unitsCd },
                                         )
                                     }
                                 }
@@ -758,7 +779,12 @@ private fun JournalRow(
 @Composable
 fun ErrorBanner(errors: List<LedgerError>, modifier: Modifier = Modifier) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    val count = if (errors.size == 1) "1 error in this ledger" else "${errors.size} errors in this ledger"
+    val count = pluralStringResource(R.plurals.journal_errors_in_ledger, errors.size, errors.size)
+    val bannerCd = if (expanded) {
+        stringResource(R.string.journal_errors_banner_showing, count, minOf(errors.size, 5))
+    } else {
+        stringResource(R.string.journal_errors_banner_all, count)
+    }
 
     // A notice, inset and rounded like every other time the app speaks,
     // with the attention mark leading and the count in the error colour. It was a full-width
@@ -773,11 +799,7 @@ fun ErrorBanner(errors: List<LedgerError>, modifier: Modifier = Modifier) {
             .clickable { expanded = !expanded }
             .padding(horizontal = Measure.indent, vertical = Measure.gap)
             .semantics {
-                contentDescription = if (expanded) {
-                    "$count. Showing the first ${minOf(errors.size, 5)}."
-                } else {
-                    "$count."
-                }
+                contentDescription = bannerCd
             },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -810,7 +832,7 @@ fun ErrorBanner(errors: List<LedgerError>, modifier: Modifier = Modifier) {
             }
             if (errors.size > 5) {
                 Text(
-                    text = "and ${errors.size - 5} more",
+                    text = stringResource(R.string.journal_and_more, errors.size - 5),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(top = 4.dp, start = Measure.stamp + Measure.gap),

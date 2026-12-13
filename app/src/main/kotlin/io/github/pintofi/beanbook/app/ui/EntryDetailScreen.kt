@@ -2,6 +2,7 @@ package io.github.pintofi.beanbook.app.ui
 
 import io.github.pintofi.beanbook.app.R
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.layout.Arrangement
@@ -68,8 +69,7 @@ fun EntryDetailScreen(
         if (errors.isNotEmpty()) {
             Notice(NoticeTone.PROBLEM) {
                 Text(
-                    if (errors.size == 1) "Beancount reported an error here" else
-                        "Beancount reported ${errors.size} errors here",
+                    pluralStringResource(R.plurals.entry_detail_reported_errors, errors.size, errors.size),
                     style = MaterialTheme.typography.titleSmall,
                 )
                 errors.forEach { error ->
@@ -93,19 +93,13 @@ fun EntryDetailScreen(
                 // The file's own flag, said as what it is (device audit 2026-10-10): a `P` entry
                 // was described here as "Cleared".
                 Text(
-                    entry.flag?.let { flag ->
-                        when (markForFlag(flag)) {
-                            LedgerMark.PENDING -> "Pending"
-                            LedgerMark.FLAGGED -> "Other flag $flag"
-                            else -> "Cleared"
-                        }
-                    } ?: "No flag",
+                    entry.flag?.let { localizedFlag(it) } ?: stringResource(R.string.entry_detail_no_flag),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Text(
-                entry.description.ifBlank { NO_DESCRIPTION },
+                entry.description.ifBlank { noDescriptionText() },
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.padding(top = Measure.snug),
             )
@@ -126,7 +120,7 @@ fun EntryDetailScreen(
         }
 
         RuledColumn {
-            LedgerHeading("Postings")
+            LedgerHeading(stringResource(R.string.quick_add_postings_heading))
             entry.postings.forEachIndexed { index, posting ->
                 if (index > 0) LedgerHairline()
                 Row(
@@ -143,7 +137,7 @@ fun EntryDetailScreen(
                     // In ink: the sign carries direction.
                     posting.amount?.let { AmountText(it, format = format) }
                         ?: Text(
-                            "(worked out by Beancount)",
+                            stringResource(R.string.entry_detail_worked_out),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -157,14 +151,17 @@ fun EntryDetailScreen(
         // through a share sheet and coming back. Sharing is still one tap away, inside.
         if (entry.linkedDocuments.isNotEmpty()) {
             RuledColumn {
-                LedgerHeading("Documents")
+                LedgerHeading(stringResource(R.string.entry_detail_documents_heading))
                 entry.linkedDocuments.forEach { path ->
+                    val docName = path.substringAfterLast('/')
+                    val viewCd = stringResource(R.string.entry_detail_view_doc_cd, docName)
+                    val shareCd = stringResource(R.string.entry_detail_share_doc_cd, docName)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            path.substringAfterLast('/'),
+                            docName,
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f),
                         )
@@ -172,7 +169,7 @@ fun EntryDetailScreen(
                             OutlinedButton(
                                 onClick = { viewing = path },
                                 modifier = Modifier.semantics {
-                                    contentDescription = "View ${path.substringAfterLast('/')}"
+                                    contentDescription = viewCd
                                 },
                             ) { Text(stringResource(R.string.view)) }
                         }
@@ -180,7 +177,7 @@ fun EntryDetailScreen(
                             OutlinedButton(
                                 onClick = { onOpenDocument(path) },
                                 modifier = Modifier.semantics {
-                                    contentDescription = "Share ${path.substringAfterLast('/')}"
+                                    contentDescription = shareCd
                                 },
                             ) { Text(stringResource(R.string.share)) }
                         }
@@ -193,7 +190,7 @@ fun EntryDetailScreen(
         // find the entry again in an editor, and the journal row cannot show it.
         entry.file?.let { file ->
             RuledColumn {
-                LedgerHeading("Where it is")
+                LedgerHeading(stringResource(R.string.entry_detail_where_heading))
                 Text(
                     listOfNotNull(file.substringAfterLast('/'), entry.line?.toString())
                         .joinToString(":"),
@@ -204,6 +201,9 @@ fun EntryDetailScreen(
         }
 
         // Wraps onto a second line at large text rather than pushing Close off the screen.
+        val cloneCd = stringResource(R.string.entry_detail_clone_cd)
+        val editCd = stringResource(R.string.entry_detail_edit_cd)
+        val deleteCd = stringResource(R.string.entry_detail_delete_cd)
         androidx.compose.foundation.layout.FlowRow(
             horizontalArrangement = Arrangement.spacedBy(Measure.snug),
             verticalArrangement = Arrangement.spacedBy(Measure.tight),
@@ -211,7 +211,7 @@ fun EntryDetailScreen(
             Button(
                 onClick = onClone,
                 modifier = Modifier.semantics {
-                    contentDescription = "Clone this transaction into a new entry"
+                    contentDescription = cloneCd
                 },
             ) { Text(stringResource(R.string.clone)) }
             // An entry with no file (the opening balances Fava makes up for a period) is nowhere to edit or delete.
@@ -219,7 +219,7 @@ fun EntryDetailScreen(
                 OutlinedButton(
                     onClick = onEdit,
                     modifier = Modifier.semantics {
-                        contentDescription = "Edit this transaction"
+                        contentDescription = editCd
                     },
                 ) { Text(stringResource(R.string.edit)) }
             }
@@ -227,7 +227,7 @@ fun EntryDetailScreen(
                 OutlinedButton(
                     onClick = { confirmingDelete = true },
                     modifier = Modifier.semantics {
-                        contentDescription = "Delete this transaction"
+                        contentDescription = deleteCd
                     },
                 ) { Text(stringResource(R.string.delete)) }
             }
@@ -238,17 +238,22 @@ fun EntryDetailScreen(
         // which entry, says the file it will be taken out of, and says that undo exists --
         // because the honest reassurance is that this is recoverable, not that it is small.
         if (onDelete != null && entry.file != null && confirmingDelete) {
+            val confirmDeleteCd = stringResource(R.string.entry_detail_confirm_delete_cd)
+            val fileLabel = entry.file?.substringAfterLast('/')
+                ?: stringResource(R.string.entry_detail_the_ledger)
             Notice(
                 NoticeTone.PROBLEM,
                 modifier = Modifier.semantics {
-                    contentDescription = "Confirm deleting this transaction"
+                    contentDescription = confirmDeleteCd
                 },
             ) {
                 Text(stringResource(R.string.delete_this_transaction), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "\"${entrySummary(entry, format)}\" will be removed from " +
-                        "${entry.file?.substringAfterLast('/') ?: "the ledger"}. Any document " +
-                        "it links to stays where it is, and this can be undone.",
+                    stringResource(
+                        R.string.entry_detail_delete_body,
+                        entrySummary(entry, format, noDescriptionText()),
+                        fileLabel,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(Measure.snug)) {
@@ -259,7 +264,7 @@ fun EntryDetailScreen(
                             contentColor = MaterialTheme.colorScheme.onError,
                         ),
                         modifier = Modifier.semantics {
-                            contentDescription = "Delete this transaction"
+                            contentDescription = deleteCd
                         },
                     ) { Text(stringResource(R.string.delete_it)) }
                     OutlinedButton(onClick = { confirmingDelete = false }) { Text(stringResource(R.string.keep_it)) }

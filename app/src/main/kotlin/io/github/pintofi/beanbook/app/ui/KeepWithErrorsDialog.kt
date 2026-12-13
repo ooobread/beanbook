@@ -2,6 +2,7 @@ package io.github.pintofi.beanbook.app.ui
 
 import io.github.pintofi.beanbook.app.R
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.layout.Arrangement
@@ -32,11 +33,13 @@ import io.github.pintofi.beanbook.app.undo.HeldOffer
 @Composable
 fun KeepWithErrorsDialog(offer: HeldOffer, onKeep: () -> Unit, onDiscard: () -> Unit, onClose: () -> Unit) {
     val count = offer.held.newErrors.size
-    val title = when {
-        offer.problem != null -> "Nothing was saved"
-        count == 1 -> "This change adds 1 error to your ledger"
-        else -> "This change adds $count errors to your ledger"
+    val title = if (offer.problem != null) {
+        stringResource(R.string.keep_errors_nothing_saved)
+    } else {
+        pluralStringResource(R.plurals.keep_errors_adds_errors, count, count)
     }
+    val dontSaveCd = stringResource(R.string.keep_errors_dont_save_cd)
+    val saveAnywayCd = stringResource(R.string.keep_errors_save_anyway_cd)
     AlertDialog(
         onDismissRequest = if (offer.problem != null) onClose else onDiscard,
         modifier = Modifier.semantics { paneTitle = title },
@@ -54,7 +57,12 @@ fun KeepWithErrorsDialog(offer: HeldOffer, onKeep: () -> Unit, onDiscard: () -> 
                 offer.held.newErrors.take(SHOWN).forEach { error ->
                     Text(error, style = MaterialTheme.typography.bodySmall)
                 }
-                if (count > SHOWN) Text("and ${count - SHOWN} more", style = MaterialTheme.typography.bodySmall)
+                if (count > SHOWN) {
+                    Text(
+                        stringResource(R.string.journal_and_more, count - SHOWN),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 Text(
                     stringResource(R.string.keep_errors_anyway),
                     style = MaterialTheme.typography.bodyMedium,
@@ -67,7 +75,7 @@ fun KeepWithErrorsDialog(offer: HeldOffer, onKeep: () -> Unit, onDiscard: () -> 
             } else {
                 Button(
                     onClick = onDiscard,
-                    modifier = Modifier.semantics { contentDescription = "Don't save the change" },
+                    modifier = Modifier.semantics { contentDescription = dontSaveCd },
                 ) { Text(stringResource(R.string.don_t_save)) }
             }
         },
@@ -76,8 +84,14 @@ fun KeepWithErrorsDialog(offer: HeldOffer, onKeep: () -> Unit, onDiscard: () -> 
                 OutlinedButton(
                     onClick = onKeep,
                     enabled = !offer.working,
-                    modifier = Modifier.semantics { contentDescription = "Save the change anyway, with the errors" },
-                ) { Text(if (offer.working) "Saving…" else "Save anyway") }
+                    modifier = Modifier.semantics { contentDescription = saveAnywayCd },
+                ) {
+                    Text(
+                        stringResource(
+                            if (offer.working) R.string.keep_errors_saving else R.string.keep_errors_save_anyway,
+                        ),
+                    )
+                }
             }
         },
     )

@@ -41,6 +41,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.annotation.StringRes
+import io.github.pintofi.beanbook.core.data.RestoreDiff
 import io.github.pintofi.beanbook.core.data.RestoreStaged
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
@@ -132,9 +134,17 @@ fun BackupScreen(
 
     val passphrasesMatch = passphrase.isNotEmpty() && passphrase == confirmation
 
+    val passphraseCd = stringResource(R.string.passphrase)
+    val passphraseAgainCd = stringResource(R.string.passphrase_again)
+    val backupNowCd = stringResource(R.string.backup_now_cd, projectTitle)
+    val unlockPassphraseCd = stringResource(R.string.passphrase_for_this_backup)
+    val restoreOverCd = stringResource(R.string.backup_restore_over_cd)
+    val schedulePassphraseCd = stringResource(R.string.passphrase_for_scheduled_backups)
+    val schedulePassphraseAgainCd = stringResource(R.string.backup_schedule_passphrase_again_cd)
+
     Column(modifier = modifier.verticalScroll(rememberScrollState())) {
     FolioPage(modifier = Modifier.readableMeasureCentred()) {
-        FolioHeading("Back up now")
+        FolioHeading(stringResource(R.string.backup_now_heading))
         FolioGroup {
             item {
                 FolioSwitchRow(
@@ -142,7 +152,7 @@ fun BackupScreen(
                     checked = encrypt,
                     onCheckedChange = { encrypt = it },
                     icon = Icons.Outlined.Lock,
-                    describe = "Encrypt with a passphrase",
+                    describe = stringResource(R.string.encrypt_with_a_passphrase),
                 )
             }
             if (encrypt) {
@@ -163,7 +173,7 @@ fun BackupScreen(
                             label = stringResource(R.string.passphrase),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .semantics { contentDescription = "Passphrase" },
+                                .semantics { contentDescription = passphraseCd },
                         )
                         PasswordField(
                             value = confirmation,
@@ -171,13 +181,13 @@ fun BackupScreen(
                             label = stringResource(R.string.passphrase_again),
                             isError = confirmation.isNotEmpty() && !passphrasesMatch,
                             supportingText = if (confirmation.isNotEmpty() && !passphrasesMatch) {
-                                "The two passphrases are different."
+                                stringResource(R.string.backup_passphrases_different)
                             } else {
                                 null
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .semantics { contentDescription = "Passphrase again" },
+                                .semantics { contentDescription = passphraseAgainCd },
                         )
                     }
                 }
@@ -191,15 +201,15 @@ fun BackupScreen(
                         checked = includeAppData,
                         onCheckedChange = { includeAppData = it },
                         icon = Icons.Outlined.Tune,
-                        detail = "Templates, plugins, scripts, preferences and more",
-                        describe = "Also include app data",
+                        detail = stringResource(R.string.backup_include_app_data_detail),
+                        describe = stringResource(R.string.also_include_app_data),
                     )
                 }
             }
             if (includeAppData) {
                 FolioNote(stringResource(R.string.backup_app_data_note))
                 AppDataSections(
-                    rows = appData.available.map { it.asRow() },
+                    rows = appData.available.map { it.asLocalizedRow() },
                     ticked = ticked,
                     onTicked = { ticked = it },
                 )
@@ -226,8 +236,12 @@ fun BackupScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
-                .semantics { contentDescription = "Back up $projectTitle now" },
-        ) { Text(if (encrypt) "Back up, encrypted" else "Back up now") }
+                .semantics { contentDescription = backupNowCd },
+        ) {
+            Text(
+                stringResource(if (encrypt) R.string.backup_now_encrypted else R.string.backup_now_heading),
+            )
+        }
 
         message?.let {
             StatusLine(
@@ -236,13 +250,13 @@ fun BackupScreen(
             )
         }
 
-        FolioHeading("Restore")
+        FolioHeading(stringResource(R.string.restore))
         FolioGroup {
             if (pendingRestore == null) {
                 item {
                     FolioRow(
                         title = stringResource(R.string.choose_a_backup_file),
-                        detail = "Nothing is overwritten until you confirm. You see what would change first.",
+                        detail = stringResource(R.string.backup_choose_file_detail),
                         icon = Icons.Outlined.SettingsBackupRestore,
                         onClick = onChooseRestoreFile,
                         opens = true,
@@ -257,7 +271,7 @@ fun BackupScreen(
                                 label = stringResource(R.string.passphrase_for_this_backup),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .semantics { contentDescription = "Passphrase for this backup" },
+                                    .semantics { contentDescription = unlockPassphraseCd },
                             )
                             Button(
                                 onClick = { onUnlockRestore(unlockPassphrase.toCharArray()) },
@@ -286,25 +300,27 @@ fun BackupScreen(
             ) {
                 Button(
                     onClick = { onAcceptRestore(restoreTicked, clash) },
-                    modifier = Modifier.semantics {
-                        contentDescription = "Restore this backup over the current ledger"
-                    },
+                    modifier = Modifier.semantics { contentDescription = restoreOverCd },
                 ) { Text(stringResource(R.string.restore)) }
                 OutlinedButton(onClick = onDiscardRestore) { Text(stringResource(R.string.cancel)) }
             }
         }
         val installAgain = appData.installAgain
         if (appData.reinstall.isNotEmpty() && installAgain != null) {
-            val names = appData.reinstall.take(3).joinToString(", ") +
-                if (appData.reinstall.size > 3) " and ${appData.reinstall.size - 3} more" else ""
+            val head = appData.reinstall.take(3).joinToString(", ")
+            val names = if (appData.reinstall.size > 3) {
+                stringResource(R.string.backup_reinstall_more, head, appData.reinstall.size - 3)
+            } else {
+                head
+            }
             Button(
                 onClick = installAgain,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-            ) { Text("Install again: $names") }
+            ) { Text(stringResource(R.string.backup_install_again, names)) }
         }
 
         if (rollbackPoints.isNotEmpty()) {
-            FolioHeading("Kept from earlier restores")
+            FolioHeading(stringResource(R.string.backup_kept_from_earlier))
             FolioGroup {
                 rollbackPoints.forEach { name ->
                     item { FolioRow(title = name, icon = Icons.Outlined.History) }
@@ -314,26 +330,29 @@ fun BackupScreen(
 
         // The folder first, then the switch that needs it (device audit 2026-10-10): the switch
         // sat above "Choose a folder", disabled, with nothing beside it saying why.
-        FolioHeading("Scheduled backups")
+        FolioHeading(stringResource(R.string.backup_scheduled_heading))
+        val scheduleFolderName = scheduleFolder?.let { localizedFolder(it) }
         FolioGroup {
             item {
                 // The whole row chooses or changes the folder: a button beside the words
                 // squeezed them into a narrow column on a phone.
                 FolioRow(
-                    title = scheduleFolder?.let { humanFolder(it) } ?: "Choose a folder",
-                    detail = if (scheduleFolder == null) {
-                        "Where scheduled backups are written"
-                    } else {
-                        "Backups go to this folder."
-                    },
+                    title = scheduleFolderName ?: stringResource(R.string.choose_a_folder),
+                    detail = stringResource(
+                        if (scheduleFolder == null) {
+                            R.string.backup_schedule_folder_empty_detail
+                        } else {
+                            R.string.backup_schedule_folder_set_detail
+                        },
+                    ),
                     icon = Icons.Outlined.Folder,
                     tone = if (scheduleFolder == null) FolioTone.PLAIN else FolioTone.ACCENT,
                     onClick = onChooseScheduleFolder,
                     opens = true,
-                    describe = if (scheduleFolder == null) {
-                        "Choose a folder for scheduled backups"
+                    describe = if (scheduleFolderName == null) {
+                        stringResource(R.string.backup_schedule_folder_choose_cd)
                     } else {
-                        "Backups go to ${humanFolder(scheduleFolder)}. Change the folder"
+                        stringResource(R.string.backup_schedule_folder_change_cd, scheduleFolderName)
                     },
                 )
             }
@@ -344,13 +363,11 @@ fun BackupScreen(
                     onCheckedChange = onScheduleChanged,
                     enabled = scheduleFolder != null,
                     // Said plainly rather than implied: Android decides when this actually runs.
-                    detail = if (scheduleFolder == null) {
-                        "Choose a folder first."
-                    } else {
-                        "About once a day. Android decides the exact moment."
-                    },
+                    detail = stringResource(
+                        if (scheduleFolder == null) R.string.choose_folder_first else R.string.backup_auto_detail,
+                    ),
                     icon = Icons.Outlined.Schedule,
-                    describe = "Back up automatically",
+                    describe = stringResource(R.string.back_up_automatically),
                 )
             }
             item {
@@ -368,14 +385,14 @@ fun BackupScreen(
                         }
                     },
                     detail = if (askingSchedulePassphrase && !scheduleEncryption.enabled) {
-                        "Choose a passphrase below."
+                        stringResource(R.string.backup_choose_passphrase_below)
                     } else if (scheduleEncryption.enabled) {
                         stringResource(R.string.backup_schedule_on)
                     } else {
                         stringResource(R.string.backup_schedule_off)
                     },
                     icon = Icons.Outlined.Lock,
-                    describe = "Encrypt scheduled backups",
+                    describe = stringResource(R.string.encrypt_scheduled_backups),
                 )
             }
             if (askingSchedulePassphrase) {
@@ -393,7 +410,7 @@ fun BackupScreen(
                             label = stringResource(R.string.passphrase_for_scheduled_backups),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .semantics { contentDescription = "Passphrase for scheduled backups" },
+                                .semantics { contentDescription = schedulePassphraseCd },
                         )
                         PasswordField(
                             value = scheduleConfirmation,
@@ -401,13 +418,13 @@ fun BackupScreen(
                             label = stringResource(R.string.passphrase_again),
                             isError = scheduleConfirmation.isNotEmpty() && !schedulePassphrasesMatch,
                             supportingText = if (scheduleConfirmation.isNotEmpty() && !schedulePassphrasesMatch) {
-                                "The two passphrases are different."
+                                stringResource(R.string.backup_passphrases_different)
                             } else {
                                 null
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .semantics { contentDescription = "Scheduled backups passphrase again" },
+                                .semantics { contentDescription = schedulePassphraseAgainCd },
                         )
                         Button(
                             onClick = {
@@ -436,7 +453,7 @@ private fun RestoreSummary(staged: RestoreStaged.Ready) {
     Column(verticalArrangement = Arrangement.spacedBy(Measure.snug)) {
         run {
             Text(
-                "Backup of \"${staged.manifest.projectTitle}\"",
+                stringResource(R.string.backup_of_ledger, staged.manifest.projectTitle),
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.padding(bottom = Measure.snug),
             )
@@ -449,7 +466,7 @@ private fun RestoreSummary(staged: RestoreStaged.Ready) {
                 ),
                 style = MaterialTheme.typography.bodySmall,
             )
-            Text(staged.diff.describe(), style = MaterialTheme.typography.bodyMedium)
+            Text(staged.diff.localized(), style = MaterialTheme.typography.bodyMedium)
 
             // The list that matters most: files that exist now and are not in the backup.
             if (staged.diff.removed.isNotEmpty()) {
@@ -462,7 +479,7 @@ private fun RestoreSummary(staged: RestoreStaged.Ready) {
                 }
                 if (staged.diff.removed.size > REMOVED_SHOWN) {
                     Text(
-                        "· and ${staged.diff.removed.size - REMOVED_SHOWN} more",
+                        stringResource(R.string.backup_and_more, staged.diff.removed.size - REMOVED_SHOWN),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -475,6 +492,27 @@ private fun RestoreSummary(staged: RestoreStaged.Ready) {
             }
         }
     }
+}
+
+@Composable
+private fun RestoreDiff.localized(): String {
+    if (isEmpty) return stringResource(R.string.backup_diff_exact_match)
+    val parts = buildList {
+        if (added.isNotEmpty()) {
+            add(pluralStringResource(R.plurals.backup_diff_added, added.size, added.size))
+        }
+        if (changed.isNotEmpty()) {
+            add(pluralStringResource(R.plurals.backup_diff_changed, changed.size, changed.size))
+        }
+        if (removed.isNotEmpty()) {
+            add(pluralStringResource(R.plurals.backup_diff_removed, removed.size, removed.size))
+        }
+    }
+    var joined = parts.first()
+    for (part in parts.drop(1)) {
+        joined = stringResource(R.string.backup_diff_pair, joined, part)
+    }
+    return stringResource(R.string.backup_diff_sentence, joined)
 }
 
 private const val REMOVED_SHOWN = 5
@@ -499,40 +537,124 @@ private class AppDataRow(
     val selectable: Boolean,
 )
 
-private fun AppDataItem.asRow() = AppDataRow(
-    key, group, title,
-    listOf(detail, bytes.takeIf { it > 0 }?.let { formatBytes(it) }.orEmpty()).filter { it.isNotEmpty() }
-        .joinToString(" · "),
-    selectable,
-)
+@Composable
+private fun AppDataItem.asLocalizedRow(): AppDataRow {
+    val localizedTitle = localizedAppDataTitle(key, title)
+    val localizedDetail = localizedAppDataDetail(group, detail)
+    return AppDataRow(
+        key,
+        group,
+        localizedTitle,
+        listOf(localizedDetail, bytes.takeIf { it > 0 }?.let { formatBytes(it) }.orEmpty())
+            .filter { it.isNotEmpty() }
+            .joinToString(" · "),
+        selectable,
+    )
+}
 
-private fun RestoreItem.asRow() = AppDataRow(
-    key, group, title,
-    listOf(
-        detail,
-        when (status) {
-            RestoreStatus.CLASH -> "Already here"
-            RestoreStatus.REPLACES -> "Replaces what is set here"
-            else -> ""
-        },
-    ).filter { it.isNotEmpty() }.joinToString(" · "),
-    selectable,
-)
+@Composable
+private fun RestoreItem.asLocalizedRow(): AppDataRow {
+    val localizedTitle = localizedAppDataTitle(key, title)
+    val localizedDetail = localizedAppDataDetail(group, detail)
+    val statusText = when (status) {
+        RestoreStatus.CLASH -> stringResource(R.string.backup_status_clash)
+        RestoreStatus.REPLACES -> stringResource(R.string.backup_status_replaces)
+        else -> ""
+    }
+    return AppDataRow(
+        key,
+        group,
+        localizedTitle,
+        listOf(localizedDetail, statusText).filter { it.isNotEmpty() }.joinToString(" · "),
+        selectable,
+    )
+}
+
+@Composable
+private fun localizedAppDataTitle(key: String, fallback: String): String = when (key) {
+    "templates" -> stringResource(R.string.backup_section_templates)
+    "entry-files" -> stringResource(R.string.backup_section_entry_files)
+    "share-rules" -> stringResource(R.string.backup_section_share_rules)
+    "colour" -> stringResource(R.string.backup_item_ledger_colour)
+    "pref:appearance" -> stringResource(R.string.backup_pref_appearance)
+    "pref:home-cards" -> stringResource(R.string.backup_pref_home_cards)
+    "pref:balances-basis" -> stringResource(R.string.backup_pref_balances_basis)
+    "remote" -> stringResource(R.string.backup_item_remote)
+    else -> fallback
+}
+
+@Composable
+private fun localizedAppDataDetail(group: AppDataGroup, detail: String): String {
+    if (detail.isEmpty()) return ""
+    if (group == AppDataGroup.COLOUR) {
+        return when (detail.lowercase()) {
+            "dynamic" -> stringResource(R.string.backup_colour_dynamic)
+            "teal" -> stringResource(R.string.accent_teal)
+            "indigo" -> stringResource(R.string.accent_indigo)
+            "plum" -> stringResource(R.string.accent_plum)
+            "ochre" -> stringResource(R.string.accent_ochre)
+            "slate" -> stringResource(R.string.accent_slate)
+            else -> detail
+        }
+    }
+    return when {
+        detail == "Comes back turned off" -> stringResource(R.string.backup_detail_plugin_off)
+        detail.startsWith("Version ") && detail.endsWith(". Only the name is kept") -> {
+            val ver = detail.removePrefix("Version ").removeSuffix(". Only the name is kept")
+            stringResource(R.string.backup_detail_catalogue_version, ver)
+        }
+        detail.endsWith(" posting") || detail.endsWith(" postings") -> {
+            val n = detail.substringBefore(' ').toIntOrNull()
+            if (n != null) pluralStringResource(R.plurals.backup_detail_postings, n, n) else detail
+        }
+        detail.endsWith(" kind of entry") || detail.endsWith(" kinds of entry") -> {
+            val n = detail.substringBefore(' ').toIntOrNull()
+            if (n != null) pluralStringResource(R.plurals.backup_detail_entry_kinds, n, n) else detail
+        }
+        detail.endsWith(" rule") || detail.endsWith(" rules") -> {
+            val n = detail.substringBefore(' ').toIntOrNull()
+            if (n != null) pluralStringResource(R.plurals.backup_detail_rules, n, n) else detail
+        }
+        detail == "Comes back saved, and runs only when you run it" ->
+            stringResource(R.string.backup_detail_script_saved)
+        detail == "Rename it to back it up" -> stringResource(R.string.backup_detail_script_rename)
+        detail.endsWith(". The password is never included") -> {
+            val addr = detail.removeSuffix(". The password is never included")
+            stringResource(R.string.backup_detail_remote_no_password, addr)
+        }
+        detail == "Saved by a newer version of the app. Not restored." ->
+            stringResource(R.string.backup_detail_newer_version)
+        detail == "Already installed here." -> stringResource(R.string.backup_detail_already_installed)
+        detail.startsWith("Was installed, ") && detail.endsWith(". Install it again.") -> {
+            val ver = detail.removePrefix("Was installed, ").removeSuffix(". Install it again.")
+            stringResource(R.string.backup_detail_was_installed, ver)
+        }
+        detail == "Comes back saved" -> stringResource(R.string.backup_detail_comes_back_saved)
+        else -> detail
+    }
+}
+
+@StringRes
+private fun Clash.labelRes(): Int = when (this) {
+    Clash.KEEP_MINE -> R.string.backup_clash_keep_mine
+    Clash.REPLACE -> R.string.backup_clash_replace
+    Clash.KEEP_BOTH -> R.string.backup_clash_keep_both
+}
 
 /** Whether a restore ticks this item by itself: new things, but never code or a server address. */
 private fun RestoreItem.startsTicked() =
     selectable && status == RestoreStatus.NEW && group != AppDataGroup.SCRIPTS && group != AppDataGroup.REMOTE
 
 /** The headings app data is grouped under, in the order shown, with the groups each one holds. */
-private val SECTIONS = listOf(
-    "Entry templates" to setOf(AppDataGroup.TEMPLATES),
-    "Where entries are saved" to setOf(AppDataGroup.ENTRY_FILES),
-    "Rules for shared text" to setOf(AppDataGroup.SHARE_RULES),
-    "Plugins in this ledger" to setOf(AppDataGroup.PLUGINS),
-    "Catalogue plugins, names only" to setOf(AppDataGroup.CATALOGUE),
-    "Saved scripts" to setOf(AppDataGroup.SCRIPTS),
-    "Preferences" to setOf(AppDataGroup.PREFERENCES, AppDataGroup.COLOUR),
-    "Remote server" to setOf(AppDataGroup.REMOTE),
+private val SECTIONS: List<Pair<Int, Set<AppDataGroup>>> = listOf(
+    R.string.backup_section_templates to setOf(AppDataGroup.TEMPLATES),
+    R.string.backup_section_entry_files to setOf(AppDataGroup.ENTRY_FILES),
+    R.string.backup_section_share_rules to setOf(AppDataGroup.SHARE_RULES),
+    R.string.backup_section_plugins to setOf(AppDataGroup.PLUGINS),
+    R.string.backup_section_catalogue to setOf(AppDataGroup.CATALOGUE),
+    R.string.backup_section_scripts to setOf(AppDataGroup.SCRIPTS),
+    R.string.backup_section_preferences to setOf(AppDataGroup.PREFERENCES, AppDataGroup.COLOUR),
+    R.string.backup_section_remote to setOf(AppDataGroup.REMOTE),
 )
 
 /** More items than this in a kind and it starts folded, with how many are ticked in its heading. */
@@ -545,25 +667,28 @@ private const val FOLD_ABOVE = 5
  */
 @Composable
 private fun AppDataSections(rows: List<AppDataRow>, ticked: Set<String>, onTicked: (Set<String>) -> Unit) {
-    SECTIONS.forEach { (title, groups) ->
+    SECTIONS.forEach { (titleRes, groups) ->
         val inSection = rows.filter { it.group in groups }
         if (inSection.isEmpty()) return@forEach
+        val title = stringResource(titleRes)
         val choosable = inSection.filter { it.selectable }.map { it.key }
         val allTicked = choosable.isNotEmpty() && choosable.all { it in ticked }
         val folds = inSection.size > FOLD_ABOVE
-        var open by rememberSaveable(title) { mutableStateOf(!folds) }
+        var open by rememberSaveable(titleRes) { mutableStateOf(!folds) }
+        val tickAllCd = stringResource(
+            if (allTicked) R.string.backup_clear_all_cd else R.string.backup_tick_all_cd,
+            title,
+        )
         val tickAll: @Composable () -> Unit = {
             OutlinedButton(
                 onClick = { onTicked(if (allTicked) ticked - choosable.toSet() else ticked + choosable) },
-                modifier = Modifier.semantics {
-                    contentDescription = if (allTicked) "Clear every $title item" else "Tick every $title item"
-                },
-            ) { Text(if (allTicked) "None" else "All") }
+                modifier = Modifier.semantics { contentDescription = tickAllCd },
+            ) { Text(stringResource(if (allTicked) R.string.backup_select_none else R.string.backup_select_all)) }
         }
         if (folds) {
             FolioToggleHeading(
                 text = title,
-                count = "${choosable.count { it in ticked }} of ${inSection.size}",
+                count = stringResource(R.string.backup_section_count, choosable.count { it in ticked }, inSection.size),
                 expanded = open,
                 onToggle = { open = !open },
             )
@@ -605,10 +730,10 @@ private fun RestoreAppData(
     onClash: (Clash) -> Unit,
 ) {
     if (items.isEmpty()) return
-    FolioHeading("App data in this backup")
-    AppDataSections(items.map { it.asRow() }, ticked, onTicked)
+    FolioHeading(stringResource(R.string.backup_restore_app_data_heading))
+    AppDataSections(items.map { it.asLocalizedRow() }, ticked, onTicked)
     if (items.any { it.status == RestoreStatus.CLASH }) {
-        FolioNote("When a template or script has the same name as one here:")
+        FolioNote(stringResource(R.string.backup_clash_note))
         Column(Modifier.selectableGroup().padding(horizontal = Measure.indent)) {
             Clash.entries.forEach { option ->
                 Row(
@@ -619,13 +744,13 @@ private fun RestoreAppData(
                         .selectable(selected = clash == option, role = Role.RadioButton) { onClash(option) },
                 ) {
                     RadioButton(selected = clash == option, onClick = null)
-                    Text(option.label, modifier = Modifier.padding(start = 8.dp))
+                    Text(stringResource(option.labelRes()), modifier = Modifier.padding(start = 8.dp))
                 }
             }
         }
     }
     if (items.any { it.group == AppDataGroup.SCRIPTS }) {
-        FolioNote("Scripts come back saved. None runs until you run it.")
+        FolioNote(stringResource(R.string.backup_restore_scripts_note))
     }
 }
 

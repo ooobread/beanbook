@@ -111,7 +111,7 @@ fun RawEditorScreen(
             Box(Modifier.weight(0.62f)) {
                 when (state) {
                     EditorState.Idle -> Text(
-                        "Choose a file to edit.",
+                        stringResource(R.string.raw_editor_choose_file),
                         modifier = Modifier.padding(24.dp),
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -159,12 +159,13 @@ private fun FileList(
         message?.let { item { Text(it, Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) } }
 
         items(files, key = { it.absolutePath }) { file ->
+            val editCd = stringResource(R.string.raw_editor_edit_cd, file.relativePath)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable(role = Role.Button) { onOpen(file) }
                     .padding(16.dp)
-                    .semantics { contentDescription = "Edit ${file.relativePath}" },
+                    .semantics { contentDescription = editCd },
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(file.relativePath, style = MaterialTheme.typography.bodyLarge)
@@ -227,9 +228,10 @@ private fun Editor(
             // description because there is no longer a label to supply one, and it says
             // where it goes: "Back" alone does not, when a file is open inside a section
             // that is itself inside More.
+            val backListCd = stringResource(R.string.raw_editor_back_cd)
             IconButton(
                 onClick = onClose,
-                modifier = Modifier.semantics { contentDescription = "Back to the file list" },
+                modifier = Modifier.semantics { contentDescription = backListCd },
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
             }
@@ -250,12 +252,9 @@ private fun Editor(
 
         if (state.restoredDraft) {
             Text(
-                text = if (state.draftIsStale) {
-                    "Restored unsaved changes, but the file has changed since. Saving will be " +
-                        "refused; copy what you need first."
-                } else {
-                    "Restored unsaved changes from your last session."
-                },
+                text = stringResource(
+                    if (state.draftIsStale) R.string.raw_editor_restored_conflict else R.string.raw_editor_restored,
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.secondaryContainer)
@@ -270,6 +269,7 @@ private fun Editor(
 
         if (errors.isNotEmpty()) ErrorBanner(errors)
 
+        val sourceCd = stringResource(R.string.raw_editor_source_cd, state.file.relativePath)
         BasicTextField(
             value = value,
             onValueChange = {
@@ -280,7 +280,7 @@ private fun Editor(
                 .weight(1f)
                 .fillMaxWidth()
                 .padding(12.dp)
-                .semantics { contentDescription = "Source of ${state.file.relativePath}" },
+                .semantics { contentDescription = sourceCd },
             textStyle = TextStyle(
                 fontFamily = FontFamily.Monospace,
                 fontSize = 13.sp,

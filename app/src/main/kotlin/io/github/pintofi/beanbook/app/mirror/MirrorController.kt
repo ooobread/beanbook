@@ -129,7 +129,7 @@ class MirrorController(
         // another project's folder.
         if (settings.project != projectId) return
         val folder = folderUri ?: run {
-            if (announce) _message.value = "Choose a folder to mirror into first."
+            if (announce) _message.value = context.getString(R.string.mirror_choose_folder_first)
             return
         }
 
@@ -154,21 +154,19 @@ class MirrorController(
                         _status.value = restingStatus()
                     }
                     .onFailure { failure ->
+                        val reason = failure.plainReason(context)
                         historyStore.record(
                             listOf(
                                 MirrorHistoryEntry(
                                     System.currentTimeMillis(),
                                     MirrorHistoryEntry.Kind.FAILED,
-                                    failure.plainReason(),
+                                    reason,
                                 ),
                             ),
                         )
                         Log.w(TAG, "mirror pass failed", failure)
-                        _message.value =
-                            "Mirroring failed: ${failure.plainReason()}. Your ledger is unchanged."
-                        _status.value = MirrorStatus.Failed(
-                            failure.plainReason(),
-                        )
+                        _message.value = context.getString(R.string.mirror_failed_unchanged, reason)
+                        _status.value = MirrorStatus.Failed(reason)
                     }
             }
         }
@@ -201,11 +199,10 @@ class MirrorController(
         val refusedNote = if (result.refused.isEmpty()) {
             ""
         } else {
-            " ${result.refused.size} could not be applied and your ledger is unchanged " +
-                "for those: ${result.refused.first()}"
+            context.getString(R.string.mirror_refused_note, result.refused.size, result.refused.first())
         }
         return when {
-            plan.isClean -> "Everything is already in sync."
+            plan.isClean -> context.getString(R.string.mirror_already_in_sync)
             plan.conflicts.isNotEmpty() ->
                 context.resources.getQuantityString(R.plurals.mirror_synced, landed, landed) + " " +
                     context.resources.getQuantityString(
@@ -219,7 +216,7 @@ class MirrorController(
 
     private suspend fun runPass(projectId: String, folderUri: Uri): MirrorPassOutcome {
         val root = DocumentFile.fromTreeUri(context, folderUri)
-            ?: error("that folder is no longer reachable")
+            ?: error(context.getString(R.string.mirror_folder_unreachable))
         val projectDir = workspace.projectDir(projectId)
 
         // Before anything is read or written: a folder that is the main file's own folder would get the
@@ -228,7 +225,17 @@ class MirrorController(
         if ('/' in mainPath) {
             val atRecordedPath = externals.findOne(root, mainPath) != null
             val atTop = !atRecordedPath && externals.findOne(root, mainPath.substringAfterLast('/')) != null
-            MirrorPlan.misplacedRoot(mainPath, atRecordedPath, atTop)?.let { error(it) }
+            if (MirrorPlan.misplacedRoot(mainPath, atRecordedPath, atTop) != null) {
+                val topFolder = mainPath.substringBeforeLast('/').substringBefore('/')
+                error(
+                    context.getString(
+                        R.string.mirror_misplaced_root,
+                        mainPath,
+                        mainPath.substringAfterLast('/'),
+                        topFolder,
+                    ),
+                )
+            }
         }
 
         val cache = hashCaches.getOrPut(projectId) { FileHashCache() }
@@ -304,7 +311,7 @@ class MirrorController(
                     if (externalFiles[action.path]?.delete() != false) {
                         synced.remove(action.path)
                     } else {
-                        refused += "${action.path}: the folder's app refused to delete it"
+                        refused += "${action.path}: ${context.getString(R.string.mirror_folder_refused_delete)}"
                     }
                 }
 
@@ -386,32 +393,38 @@ class MirrorController(
 
     private fun resolve(projectId: String, path: String, choice: MirrorChoice) {
         val folder = folderUri ?: run {
-            _message.value = "Choose the mirror folder again, then resolve \"$path\"."
+            _message.value = context.getString(R.string.mirror_choose_folder_then_resolve, path)
             return
         }
         val seen = _conflicts.value.firstOrNull { it.path == path }?.kind ?: run {
-            _message.value = "\"$path\" is no longer in conflict."
+            _message.value = context.getString(R.string.mirror_not_in_conflict, path)
             return
         }
         // Said at once: the choice waits for any sync pass already running, and a button
         // that answers only when that pass ends looked as if it had not been pressed.
-        _message.value = "Resolving \"$path\"…"
+        _message.value = context.getString(R.string.mirror_resolving, path)
         scope.launch {
             pass.withLock {
                 val outcome = withContext(Dispatchers.IO) {
                     runCatching {
                         val root = DocumentFile.fromTreeUri(context, Uri.parse(folder))
-                            ?: error("that folder is no longer reachable")
+                            ?: error(context.getString(R.string.mirror_folder_unreachable))
                         apply(projectId, root, path, seen, choice)
                     }
                 }
                 outcome
                     .onSuccess {
                         _conflicts.value = _conflicts.value.filterNot { it.path == path }
-                        _message.value = "\"$path\" resolved."
+                        _message.value = context.getString(R.string.mirror_resolved, path)
                         _status.value = restingStatus()
                     }
-                    .onFailure { _message.value = "Could not resolve \"$path\": ${it.plainReason()}" }
+                    .onFailure {
+                        _message.value = context.getString(
+                            R.string.mirror_resolve_failed,
+                            path,
+                            it.plainReason(context),
+                        )
+                    }
             }
             // A fresh pass records the new agreement and picks up anything else.
             sync(projectId, announce = false)
@@ -456,10 +469,10 @@ class MirrorController(
                 check(result is WriteResult.Committed) { describeFailure(result) }
             }
             MirrorResolution.DeleteThere ->
-                check(requireNotNull(theirs).delete()) { "your folder's app refused to delete it" }
+                check(requireNotNull(theirs).delete()) { context.getString(R.string.mirror_folder_refused_delete) }
             MirrorResolution.AlreadyAgreed -> Unit
             MirrorResolution.Stale ->
-                error("it changed again since it was shown. Sync, then choose again")
+                error(context.getString(R.string.mirror_conflict_stale))
         }
     }
 
@@ -501,13 +514,13 @@ class MirrorController(
                 if (read < 0) break
                 digest.update(buffer, 0, read)
             }
-        } ?: error("could not read ${document.name}")
+        } ?: error(context.getString(R.string.mirror_could_not_read_doc, document.name.orEmpty()))
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun read(document: DocumentFile): ByteArray =
         context.contentResolver.openInputStream(document.uri)?.use { it.readBytes() }
-            ?: error("could not read ${document.name}")
+            ?: error(context.getString(R.string.mirror_could_not_read_doc, document.name.orEmpty()))
 
     private fun write(root: DocumentFile, path: String, bytes: ByteArray) {
         val segments = path.split('/')
@@ -515,14 +528,14 @@ class MirrorController(
         segments.dropLast(1).forEach { name ->
             directory = directory.findFile(name)?.takeIf { it.isDirectory }
                 ?: directory.createDirectory(name)
-                ?: error("could not create \"$name\" in your folder")
+                ?: error(context.getString(R.string.mirror_could_not_create_dir, name))
         }
         val name = segments.last()
         val existing = directory.findFile(name)
         val target = existing ?: directory.createFile("application/octet-stream", name)
-            ?: error("could not create \"$path\" in your folder")
+            ?: error(context.getString(R.string.mirror_could_not_create_file, path))
         context.contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(bytes) }
-            ?: error("Android would not let Beanbook write \"$path\"")
+            ?: error(context.getString(R.string.mirror_write_denied, path))
     }
 
     private companion object {

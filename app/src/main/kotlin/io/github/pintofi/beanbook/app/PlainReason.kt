@@ -1,5 +1,6 @@
 package io.github.pintofi.beanbook.app
 
+import android.content.Context
 import io.github.pintofi.beanbook.app.diagnostics.Diagnostics
 
 private const val GENERIC = "something went wrong. Details are in Diagnostics"
@@ -12,7 +13,13 @@ private val systemNoise =
  * pass; anything that looks like system text (an errno, a class name) becomes one generic line. The
  * original goes to Diagnostics either way.
  */
-internal fun Throwable.plainReason(): String {
+internal fun Throwable.plainReason(): String = plainReasonOr(GENERIC)
+
+/** Localised variant of [plainReason] for Android UI and controllers. */
+internal fun Throwable.plainReason(context: Context): String =
+    plainReasonOr(context.getString(R.string.plain_reason_generic))
+
+private fun Throwable.plainReasonOr(fallback: String): String {
     runCatching { Diagnostics.w("failure", "shown to the user: $this", this) }
     val text = message?.trim()?.removeSuffix(".").orEmpty()
     val ours = this is IllegalArgumentException || this is IllegalStateException ||
@@ -20,6 +27,6 @@ internal fun Throwable.plainReason(): String {
     return if (ours && text.isNotEmpty() && text.length <= LONGEST && !systemNoise.containsMatchIn(text)) {
         text
     } else {
-        GENERIC
+        fallback
     }
 }

@@ -66,6 +66,23 @@ enum class DocumentsMode(val label: String) {
     ORGANIZE("Organize"),
 }
 
+@Composable
+private fun DocumentsMode.localizedLabel(): String = stringResource(
+    when (this) {
+        DocumentsMode.ADD -> R.string.docs_tab_add
+        DocumentsMode.ORGANIZE -> R.string.docs_tab_organize
+    },
+)
+
+@Composable
+private fun DocumentRow.localizedSummary(): String = when {
+    status == DocumentStatus.MISSING -> stringResource(R.string.docs_status_missing, account.orEmpty())
+    status == DocumentStatus.FILED && !filedByFolder -> stringResource(R.string.docs_status_filed, account.orEmpty())
+    attachedTo.isNotEmpty() -> stringResource(R.string.docs_status_attached, attachedTo.joinToString("; "))
+    status == DocumentStatus.FILED -> stringResource(R.string.docs_status_folder_only, account.orEmpty())
+    else -> stringResource(R.string.docs_status_unfiled)
+}
+
 /**
  * Attach a document: photograph the pages, put them in order, and file them against an
  * account.
@@ -175,7 +192,7 @@ fun DocumentsScreen(
                 Tab(
                     selected = shownMode == entry,
                     onClick = { showMode(entry) },
-                    text = { Text(entry.label) },
+                    text = { Text(entry.localizedLabel()) },
                 )
             }
         }
@@ -197,16 +214,24 @@ fun DocumentsScreen(
             // Opens the fullscreen scanner rather than embedding a viewfinder in the form.
             // The camera is the whole job once you are in it, and a preview boxed between a
             // heading and a page list is neither a good viewfinder nor a good form.
+            val scanCd = stringResource(R.string.docs_scan_cd)
             Button(
                 onClick = capture.onStartScanning,
                 modifier = Modifier.semantics {
-                    contentDescription = "Open the scanner and photograph pages"
+                    contentDescription = scanCd
                 },
-            ) { Text(if (capture.pages.isEmpty) "Scan pages" else "Scan more pages") }
+            ) {
+                Text(
+                    stringResource(
+                        if (capture.pages.isEmpty) R.string.docs_scan_pages else R.string.docs_scan_more_pages,
+                    ),
+                )
+            }
         }
+        val attachPhoneCd = stringResource(R.string.docs_attach_phone_cd)
         OutlinedButton(
             onClick = { pickFile.launch(arrayOf("application/pdf", "image/*")) },
-            modifier = Modifier.semantics { contentDescription = "Attach a file from this phone" },
+            modifier = Modifier.semantics { contentDescription = attachPhoneCd },
         ) { Text(stringResource(R.string.attach_a_file)) }
 
         val pictures by capture.attachedPictures.collectAsState()
@@ -218,6 +243,7 @@ fun DocumentsScreen(
             }
         }
         attachedFiles.forEachIndexed { index, name ->
+            val removeFileCd = stringResource(R.string.quick_add_remove_attached_cd, name)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     name,
@@ -235,13 +261,13 @@ fun DocumentsScreen(
                 }
                 OutlinedButton(
                     onClick = { capture.onRemoveFile(index) },
-                    modifier = Modifier.semantics { contentDescription = "Remove the attached file $name" },
+                    modifier = Modifier.semantics { contentDescription = removeFileCd },
                 ) { Text(stringResource(R.string.remove)) }
             }
         }
 
         if (!capture.pages.isEmpty) {
-            LedgerHeading("Pages")
+            LedgerHeading(stringResource(R.string.docs_pages_heading))
             // Thumbnails, and one way in: tapping a page opens the editor, where a
             // page is rotated, cropped and re-rendered on the page itself rather than
             // through four text buttons in a form row.
@@ -251,14 +277,19 @@ fun DocumentsScreen(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
             ) {
                 capture.pages.pages.forEachIndexed { index, page ->
+                    val editPageCd = stringResource(R.string.quick_add_edit_page_cd, index + 1, capture.pages.size)
                     androidx.compose.material3.Surface(
                         onClick = { editingPages = index },
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier.semantics {
-                            contentDescription = "Edit page ${index + 1} of ${capture.pages.size}"
+                            contentDescription = editPageCd
                         },
                     ) {
-                        PageThumbnail(file = capture.fileFor(page.source), label = "Page ${index + 1}", page = page)
+                        PageThumbnail(
+                            file = capture.fileFor(page.source),
+                            label = stringResource(R.string.quick_add_page_n, index + 1),
+                            page = page,
+                        )
                     }
                 }
             }
@@ -269,6 +300,7 @@ fun DocumentsScreen(
         }
 
         if (hasDocuments) {
+            val docNameCd = stringResource(R.string.quick_add_doc_name_cd)
             SuggestingField(
                 value = account,
                 onValueChange = { account = it },
@@ -276,7 +308,8 @@ fun DocumentsScreen(
                 suggestions = vocabulary.accounts,
                 modifier = Modifier.fillMaxWidth(),
             )
-            accountProblem(account, vocabulary.accounts)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            localizedAccountProblem(account, vocabulary.accounts)
+                ?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
             OutlinedTextField(
                 value = label,
@@ -291,17 +324,27 @@ fun DocumentsScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics { contentDescription = "What to call this document" },
+                    .semantics { contentDescription = docNameCd },
             )
 
             Button(
                 onClick = { onSave(account.trim(), label.trim().ifBlank { null }) },
                 enabled = account.isNotBlank() && BeancountText.ACCOUNT.matches(account.trim()),
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (capture.pages.isEmpty) "File under this account" else "Save as PDF and file") }
+            ) {
+                Text(
+                    stringResource(
+                        if (capture.pages.isEmpty) R.string.docs_file_under_this else R.string.docs_save_pdf_and_file,
+                    ),
+                )
+            }
 
             OutlinedButton(onClick = onDiscard) {
-                Text(if (attachedFiles.isEmpty()) "Discard these pages" else "Discard")
+                Text(
+                    stringResource(
+                        if (attachedFiles.isEmpty()) R.string.docs_discard_pages else R.string.discard,
+                    ),
+                )
             }
         }
         } // end ADD
@@ -311,13 +354,13 @@ fun DocumentsScreen(
         if (shownMode == DocumentsMode.ORGANIZE && documents.isEmpty()) {
             EmptyState(
                 title = stringResource(R.string.no_documents_yet),
-                detail = "Scan a receipt or attach a file on the Add tab to file it under an account.",
+                detail = stringResource(R.string.docs_empty_detail),
                 art = EmptyArt.RECEIPT,
             )
         }
 
         if (shownMode == DocumentsMode.ORGANIZE && documents.isNotEmpty()) {
-            LedgerHeading("Documents in this ledger")
+            LedgerHeading(stringResource(R.string.docs_in_ledger_heading))
             documents.forEachIndexed { index, row ->
                 val path = row.path
                 if (index > 0) LedgerHairline()
@@ -330,6 +373,10 @@ fun DocumentsScreen(
                         // little enough to say that pushing a route for it would cost the
                         // user a navigation to read three lines.
                         val open = path in expanded
+                        val toggleDetailsCd = stringResource(
+                            if (open) R.string.docs_hide_details_cd else R.string.docs_show_details_cd,
+                            path,
+                        )
                         // A row that reads as a control rather than as a line of text: it
                         // toggles a disclosure, so it carries a chevron and announces itself
                         // as a button.
@@ -340,11 +387,7 @@ fun DocumentsScreen(
                                     expanded = if (open) expanded - path else expanded + path
                                 }
                                 .semantics {
-                                    contentDescription = if (open) {
-                                        "Hide details of $path"
-                                    } else {
-                                        "Show details of $path"
-                                    }
+                                    contentDescription = toggleDetailsCd
                                 },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -385,7 +428,7 @@ fun DocumentsScreen(
                             )
                         }
                         Text(
-                            row.summary,
+                            row.localizedSummary(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -395,10 +438,22 @@ fun DocumentsScreen(
                             Column {
                                 Text(path, style = LedgerType.small)
                                 row.date?.let {
-                                    Text("Dated $it", style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        stringResource(R.string.docs_dated, it),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
                                 }
                             }
                         }
+                        val viewPathCd = stringResource(R.string.entry_detail_view_doc_cd, path)
+                        val sharePathCd = stringResource(R.string.entry_detail_share_doc_cd, path)
+                        val unfiled = !row.linked
+                        val filePathCd = stringResource(
+                            if (unfiled) R.string.docs_file_under_cd else R.string.docs_refile_under_cd,
+                            path,
+                        )
+                        val unlinkPathCd = stringResource(R.string.docs_unlink_cd, path)
+                        val deletePathCd = stringResource(R.string.docs_delete_file_cd, path)
                         androidx.compose.foundation.layout.FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -407,31 +462,30 @@ fun DocumentsScreen(
                                 OutlinedButton(
                                     onClick = { viewing = path },
                                     modifier = Modifier.semantics {
-                                        contentDescription = "View $path"
+                                        contentDescription = viewPathCd
                                     },
                                 ) { Text(stringResource(R.string.view)) }
                             }
                             OutlinedButton(
                                 onClick = { onShare(path) },
                                 modifier = Modifier.semantics {
-                                    contentDescription = "Share $path"
+                                    contentDescription = sharePathCd
                                 },
                             ) { Text(stringResource(R.string.share)) }
                             // Two separate actions, deliberately worded differently: one
                             // removes the reference, the other removes the file.
                             // "File" and "Refile" are different acts: one gives a document
                             // its first directive, the other moves the one it has.
-                            val unfiled = !row.linked
                             OutlinedButton(
                                 onClick = { refiling = row },
                                 modifier = Modifier.semantics {
-                                    contentDescription = if (unfiled) {
-                                        "File $path under an account"
-                                    } else {
-                                        "File $path under a different account"
-                                    }
+                                    contentDescription = filePathCd
                                 },
-                            ) { Text(if (unfiled) "File" else "Refile") }
+                            ) {
+                                Text(
+                                    stringResource(if (unfiled) R.string.docs_file_btn else R.string.docs_refile_btn),
+                                )
+                            }
                             // Each removal is offered only where there is something to
                             // remove: nothing refers to an unfiled document, and a missing
                             // one has no file left. Showing them anyway would offer an
@@ -444,7 +498,7 @@ fun DocumentsScreen(
                                 OutlinedButton(
                                     onClick = { pendingRemoval = row to DocumentRemoval.UNLINK },
                                     modifier = Modifier.semantics {
-                                        contentDescription = "Unlink $path from its entry"
+                                        contentDescription = unlinkPathCd
                                     },
                                 ) { Text(stringResource(R.string.unlink)) }
                             }
@@ -452,7 +506,7 @@ fun DocumentsScreen(
                                 OutlinedButton(
                                     onClick = { pendingRemoval = row to DocumentRemoval.DELETE_FILE },
                                     modifier = Modifier.semantics {
-                                        contentDescription = "Delete the file $path"
+                                        contentDescription = deletePathCd
                                     },
                                 ) { Text(stringResource(R.string.delete_file)) }
                             }
@@ -533,7 +587,9 @@ fun DocumentsScreen(
             onDismissRequest = { refiling = null },
             title = {
                 Text(
-                    if (row.linked) "Refile document" else "File document",
+                    stringResource(
+                        if (row.linked) R.string.docs_refile_dialog_title else R.string.docs_file_dialog_title,
+                    ),
                 )
             },
             text = {
@@ -546,7 +602,7 @@ fun DocumentsScreen(
                         suggestions = vocabulary.accounts,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    accountProblem(target, vocabulary.accounts)
+                    localizedAccountProblem(target, vocabulary.accounts)
                         ?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
@@ -561,7 +617,7 @@ fun DocumentsScreen(
                     // An account it is not would be written, fail the re-parse and roll back.
                     // Refusing it here says so before the user waits for that.
                     enabled = BeancountText.ACCOUNT.matches(target.trim()),
-                ) { Text(if (row.linked) "Refile" else "File") }
+                ) { Text(stringResource(if (row.linked) R.string.docs_refile_btn else R.string.docs_file_btn)) }
             },
             dismissButton = { OutlinedButton(onClick = { refiling = null }) { Text(stringResource(R.string.cancel)) } },
         )
@@ -573,10 +629,12 @@ fun DocumentsScreen(
             onDismissRequest = { pendingRemoval = null },
             title = {
                 Text(
-                    when (removal) {
-                        DocumentRemoval.UNLINK -> "Unlink this document?"
-                        DocumentRemoval.DELETE_FILE -> "Delete this file?"
-                    },
+                    stringResource(
+                        when (removal) {
+                            DocumentRemoval.UNLINK -> R.string.docs_unlink_dialog_title
+                            DocumentRemoval.DELETE_FILE -> R.string.docs_delete_dialog_title
+                        },
+                    ),
                 )
             },
             text = {
@@ -586,12 +644,18 @@ fun DocumentsScreen(
                 val folderNote = if (
                     removal == DocumentRemoval.UNLINK && inAccountFolder(path)
                 ) {
-                    " This file is in an account folder, so Beancount goes on counting it " +
-                        "under that account until you move it."
+                    stringResource(R.string.docs_unlink_folder_note)
                 } else {
                     ""
                 }
-                Text(removal.describe(path) + folderNote)
+                val removalBody = stringResource(
+                    when (removal) {
+                        DocumentRemoval.UNLINK -> R.string.docs_removal_unlink_body
+                        DocumentRemoval.DELETE_FILE -> R.string.docs_removal_delete_body
+                    },
+                    path,
+                )
+                Text(removalBody + folderNote)
             },
             confirmButton = {
                 androidx.compose.material3.Button(
@@ -604,10 +668,12 @@ fun DocumentsScreen(
                     },
                 ) {
                     Text(
-                        when (removal) {
-                            DocumentRemoval.UNLINK -> "Unlink"
-                            DocumentRemoval.DELETE_FILE -> "Delete the file"
-                        },
+                        stringResource(
+                            when (removal) {
+                                DocumentRemoval.UNLINK -> R.string.docs_unlink_btn
+                                DocumentRemoval.DELETE_FILE -> R.string.docs_delete_file_btn
+                            },
+                        ),
                     )
                 }
             },
@@ -660,23 +726,24 @@ internal fun DocumentTrashSection(trash: DocumentTrash) {
     }
     var confirmEmpty by remember { mutableStateOf(false) }
     if (trash.items.isEmpty()) return
-    FolioHeading("Trash")
+    FolioHeading(stringResource(R.string.projects_trash_heading))
     FolioGroup {
         trash.items.forEach { entry ->
             val name = entry.trashed.relativePath.substringAfterLast('/')
             val deleted = java.time.Instant.ofEpochMilli(entry.trashedAt)
-                .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                .atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
             item {
+                val deleteForeverCd = stringResource(R.string.projects_delete_forever_cd, name)
                 FolioRow(
                     title = name,
-                    detail = "Deleted $deleted · ${entry.bytes / 1000}\u00a0KB",
+                    detail = stringResource(R.string.docs_trashed_detail, deleted, entry.bytes / 1000),
                     icon = Icons.Outlined.Description,
                     onClick = { trash.onRestore(entry.trashed) },
-                    describe = "Restore ${entry.trashed.relativePath}",
+                    describe = stringResource(R.string.docs_restore_cd, entry.trashed.relativePath),
                 ) {
                     androidx.compose.material3.IconButton(
                         onClick = { pendingForever = entry },
-                        modifier = Modifier.semantics { contentDescription = "Delete $name for good" },
+                        modifier = Modifier.semantics { contentDescription = deleteForeverCd },
                     ) {
                         Icon(
                             Icons.Outlined.Delete,
@@ -690,19 +757,23 @@ internal fun DocumentTrashSection(trash: DocumentTrash) {
         item {
             FolioRow(
                 title = stringResource(R.string.empty_the_trash),
-                detail = "${trash.items.size} document${if (trash.items.size == 1) "" else "s"}, deleted for good",
+                detail = pluralStringResource(
+                    R.plurals.docs_trash_count_detail,
+                    trash.items.size,
+                    trash.items.size,
+                ),
                 icon = Icons.Outlined.Delete,
                 onClick = { confirmEmpty = true },
             )
         }
     }
-    FolioNote("Tap a deleted document to put it back where it was. Anything in here is deleted for good after 30 days.")
+    FolioNote(stringResource(R.string.docs_trash_note))
 
     pendingForever?.let { item ->
         AlertDialog(
             onDismissRequest = { pendingForever = null },
             title = { Text(stringResource(R.string.delete_this_document_for_good)) },
-            text = { Text("${item.trashed.relativePath} will be deleted and cannot be brought back.") },
+            text = { Text(stringResource(R.string.docs_delete_forever_body, item.trashed.relativePath)) },
             confirmButton = {
                 Button(onClick = { trash.onDeleteForever(item.trashed); pendingForever = null }) {
                     Text(stringResource(R.string.delete_for_good))
@@ -733,6 +804,18 @@ internal fun DocumentTrashSection(trash: DocumentTrash) {
 }
 
 /** What is wrong with an account typed to file a document under, or null when it is fine or empty. */
+@Composable
+private fun localizedAccountProblem(typed: String, open: List<String>): String? {
+    val account = typed.trim()
+    return when {
+        account.isEmpty() -> null
+        !BeancountText.ACCOUNT.matches(account) -> stringResource(R.string.problem_invalid_account, account)
+        account !in open -> stringResource(R.string.docs_unknown_account, account)
+        else -> null
+    }
+}
+
+/** Pure-Kotlin variant kept for tests. */
 internal fun accountProblem(typed: String, open: List<String>): String? {
     val account = typed.trim()
     return when {

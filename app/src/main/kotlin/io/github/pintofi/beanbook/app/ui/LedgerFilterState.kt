@@ -69,7 +69,7 @@ class LedgerFilterState {
         private set
 
     /** Why there is no answer when the engine itself could not be asked, not when Fava refused an input. */
-    var unavailable by mutableStateOf<String?>(null)
+    internal var unavailableReason by mutableStateOf<FilterUnavailable?>(null)
         private set
 
     /** Asks the engine for Fava's answer; set by the application, null where there is no engine. */
@@ -81,7 +81,7 @@ class LedgerFilterState {
      */
     suspend fun resolve() {
         val request = filter.view
-        unavailable = null
+        unavailableReason = null
         if (!request.isActive) {
             answer = null
             applying = false
@@ -91,15 +91,20 @@ class LedgerFilterState {
         try {
             val result = matcher?.invoke(request)
             answer = result?.getOrNull()
-            unavailable = when {
-                result == null -> "Filters are not available for this ledger right now."
-                result.isFailure -> "The filter could not be applied: ${result.exceptionOrNull()?.message}"
+            unavailableReason = when {
+                result == null -> FilterUnavailable.EngineUnavailable
+                result.isFailure -> FilterUnavailable.ApplyFailed(result.exceptionOrNull()?.message.orEmpty())
                 else -> null
             }
         } finally {
             applying = false
         }
     }
+}
+
+internal sealed interface FilterUnavailable {
+    data object EngineUnavailable : FilterUnavailable
+    data class ApplyFailed(val detail: String) : FilterUnavailable
 }
 
 /**
@@ -135,41 +140,66 @@ fun LedgerFilterBar(modifier: Modifier = Modifier, inset: androidx.compose.ui.un
         ) {
             if (filter.query.isNotBlank()) {
                 val words = filter.query.trim()
-                FilterChipWithCross("Search: $words", "Remove the search $words") { state.setQuery("") }
+                FilterChipWithCross(
+                    stringResource(R.string.filter_chip_search, words),
+                    stringResource(R.string.filter_chip_search_remove_cd, words),
+                ) { state.setQuery("") }
             }
             val view = filter.view
-            val spoken = { text: String -> text.trim().replace(Regex("-(?=[#^])"), "without ") }
+            val withoutWord = stringResource(R.string.filter_without_spoken)
+            val spoken = { text: String -> text.trim().replace(Regex("-(?=[#^])"), withoutWord) }
             if (filter.account.isNotBlank()) {
                 val account = filter.account.trim()
-                FilterChipWithCross("Account: $account", "Remove the account $account") { state.setAccount("") }
+                FilterChipWithCross(
+                    stringResource(R.string.filter_chip_account, account),
+                    stringResource(R.string.filter_chip_account_remove_cd, account),
+                ) { state.setAccount("") }
             }
             if (view.time.isNotBlank()) {
                 val time = view.time.trim()
-                FilterChipWithCross("Time: $time", "Remove the period $time") { state.setView(view.copy(time = "")) }
+                FilterChipWithCross(
+                    stringResource(R.string.filter_chip_time, time),
+                    stringResource(R.string.filter_chip_time_remove_cd, time),
+                ) { state.setView(view.copy(time = "")) }
             }
             if (view.text.isNotBlank()) {
                 val text = view.text.trim()
-                FilterChipWithCross("Text: $text", "Remove the text $text") { state.setView(view.copy(text = "")) }
+                FilterChipWithCross(
+                    stringResource(R.string.filter_chip_text, text),
+                    stringResource(R.string.filter_chip_text_remove_cd, text),
+                ) { state.setView(view.copy(text = "")) }
             }
             if (view.tags.isNotBlank()) {
-                FilterChipWithCross("Tags: ${view.tags.trim()}", "Remove the tags and links ${spoken(view.tags)}") {
+                FilterChipWithCross(
+                    stringResource(R.string.filter_chip_tags, view.tags.trim()),
+                    stringResource(R.string.filter_chip_tags_remove_cd, spoken(view.tags)),
+                ) {
                     state.setView(view.copy(tags = ""))
                 }
             }
             if (view.amount.isNotBlank()) {
-                FilterChipWithCross("Amount: ${view.amount.trim()}", "Remove the amount ${spoken(view.amount)}") {
+                FilterChipWithCross(
+                    stringResource(R.string.filter_chip_amount, view.amount.trim()),
+                    stringResource(R.string.filter_chip_amount_remove_cd, spoken(view.amount)),
+                ) {
                     state.setView(view.copy(amount = ""))
                 }
             }
+            val clearAllCd = stringResource(R.string.filter_remove_all_cd)
             OutlinedButton(
                 onClick = state::clear,
-                modifier = Modifier.semantics { contentDescription = "Remove every filter" },
+                modifier = Modifier.semantics { contentDescription = clearAllCd },
             ) { Text(stringResource(R.string.clear_all)) }
         }
         // Why nothing is shown, in Fava's own words when it refused the filter. Never left to look like
         // an empty ledger.
         val refusal = (state.answer as? ViewAnswer.Refused)?.takeIf { it.request == filter.view }
-        val status = refusal?.let { "${fieldName(it.field)}: ${it.message}" } ?: state.unavailable
+        val unavailableText = when (val reason = state.unavailableReason) {
+            FilterUnavailable.EngineUnavailable -> stringResource(R.string.filter_unavailable)
+            is FilterUnavailable.ApplyFailed -> stringResource(R.string.filter_apply_failed, reason.detail)
+            null -> null
+        }
+        val status = refusal?.let { "${localizedFieldName(it.field)}: ${it.message}" } ?: unavailableText
         if (filter.view.isActive && status != null) {
             Text(
                 status,
@@ -179,14 +209,14 @@ fun LedgerFilterBar(modifier: Modifier = Modifier, inset: androidx.compose.ui.un
             )
         } else if (filter.view.isActive && state.applying) {
             Text(
-                "Applying the filter…",
+                stringResource(R.string.filter_applying),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = Measure.snug),
             )
         }
         Text(
-            "Home, Journal and Balances show only the matching entries. Balances are at cost while this is on.",
+            stringResource(R.string.filter_search_active_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = Measure.snug),
@@ -206,9 +236,10 @@ private fun FilterChipWithCross(text: String, describe: String, onRemove: () -> 
 }
 
 /** What a person calls the box an input was typed in. */
-internal fun fieldName(field: String): String = when (field) {
-    "time" -> "Time"
-    "text" -> "Text"
-    "amount" -> "Amount"
-    else -> "Tags and links"
+@Composable
+internal fun localizedFieldName(field: String): String = when (field) {
+    "time" -> stringResource(R.string.filter_field_time)
+    "text" -> stringResource(R.string.filter_field_text)
+    "amount" -> stringResource(R.string.filter_field_amount)
+    else -> stringResource(R.string.filter_field_tags)
 }

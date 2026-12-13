@@ -19,7 +19,7 @@ internal fun MainActivity.renameProject(app: BeancountApplication, projectId: St
         val updated = withContext(Dispatchers.IO) {
             runCatching { ProjectRename.apply(main.readBytes(), title).getOrThrow() }
         }.getOrElse {
-            app.undo.tell("Not renamed: ${it.plainReason()}. Your ledger is unchanged.")
+            app.undo.tell(getString(R.string.project_not_renamed_unchanged, it.plainReason(this@renameProject)))
             return@launch
         }
         val result = app.writer.replace(
@@ -36,8 +36,9 @@ internal fun MainActivity.renameProject(app: BeancountApplication, projectId: St
                 restartApp()
                 return@launch
             }
-            is WriteResult.RolledBack -> app.undo.tell("Not renamed: ${result.reason}. Your ledger is unchanged.")
-            is WriteResult.Refused -> app.undo.tell("Not renamed: ${result.reason}")
+            is WriteResult.RolledBack ->
+                app.undo.tell(getString(R.string.project_not_renamed_unchanged, result.reason))
+            is WriteResult.Refused -> app.undo.tell(getString(R.string.project_not_renamed, result.reason))
         }
         app.projectsState.refresh()
         if (app.projectsState.activeId.value == projectId) app.ledgerState.load(main.absolutePath)

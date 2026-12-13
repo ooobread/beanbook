@@ -1,5 +1,8 @@
 package io.github.pintofi.beanbook.app.documents
 
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.localizeAttachReason
+import io.github.pintofi.beanbook.app.localizePdfReason
 import io.github.pintofi.beanbook.app.plainReason
 import android.content.Context
 import android.util.Log
@@ -179,17 +182,17 @@ class DocumentCapture(
                     ?: android.webkit.MimeTypeMap.getSingleton()
                         .getExtensionFromMimeType(resolver.getType(uri))
                         ?.lowercase()?.takeIf { EXTENSION.matches(it) }
-                    ?: error("\"$name\" has no file type a document can be filed as")
+                    ?: error(context.getString(R.string.attach_no_type, name))
                 val own = "${context.packageName}.documents"
                 AttachChecks.refusal(uri.scheme, uri.authority, own, resolver.getType(uri), extension, shared)
-                    ?.let { error(it) }
+                    ?.let { error(localizeAttachReason(context, it)) }
                 captureDir.mkdirs()
                 val target = File(captureDir, "file-${System.nanoTime()}.$extension")
                 runCatching {
                     resolver.openInputStream(uri)?.use { input ->
                         target.outputStream().use { AttachChecks.copyCapped(input, it) }
-                    } ?: error("the file could not be opened")
-                    check(target.length() > 0) { "the file is empty" }
+                    } ?: error(context.getString(R.string.attach_cannot_open))
+                    check(target.length() > 0) { context.getString(R.string.attach_empty_file) }
                 }.onFailure { target.delete() }.getOrThrow()
                 AttachedFile(target.name, name.ifBlank { target.name }, extension)
             }
@@ -201,7 +204,8 @@ class DocumentCapture(
             }
             .onFailure { error ->
                 Log.w(TAG, "could not attach a file", error)
-                _message.value = "Could not attach that file: ${error.plainReason()}"
+                val reason = localizeAttachReason(context, error.plainReason(context))
+                _message.value = context.getString(R.string.attach_failed, reason)
             }
     }
 
@@ -310,15 +314,20 @@ class DocumentCapture(
     ) {
         val pages = _pages.value
         if (pages.isEmpty && _files.value.isEmpty()) {
-            _message.value = "Take a photo or attach a file first."
+            _message.value = context.getString(R.string.doc_capture_take_photo_first)
             return
         }
 
         scope.launch {
+            val workingLabel = if (pages.isEmpty) {
+                context.getString(R.string.doc_filing_document)
+            } else {
+                context.resources.getQuantityString(R.plurals.doc_filing_pages, pages.size, pages.size)
+            }
             // Assembling the PDF renders every page; held until it is on disk.
             val result = io.github.pintofi.beanbook.app.work.KeepWorking.around(
                 context,
-                "Filing ${if (pages.isEmpty) "a document" else "${pages.size} page(s)"}",
+                workingLabel,
                 page = io.github.pintofi.beanbook.app.OpenPage.DOCUMENTS,
             ) {
                 withContext(Dispatchers.IO) {
@@ -334,10 +343,11 @@ class DocumentCapture(
             }
             result
                 .onSuccess { stored ->
+                    val names = stored.joinToString { it.file }
                     _message.value = if (stored.all { it.alreadyExisted }) {
-                        "Already saved as ${stored.joinToString { it.file }}. Nothing was duplicated."
+                        context.getString(R.string.doc_already_saved, names)
                     } else {
-                        "Saved ${stored.joinToString { it.file }}."
+                        context.getString(R.string.doc_saved_files, names)
                     }
                     onFiled(stored.map { it.relativePath })
                 }
@@ -345,7 +355,8 @@ class DocumentCapture(
                     // The reason, not "save failed": a document that cannot be assembled is
                     // usually a page that could not be read, and the user can act on that.
                     Log.w(TAG, "document assembly failed", error)
-                    _message.value = "Could not save the document: ${error.plainReason()}"
+                    val reason = localizePdfReason(context, error.plainReason(context))
+                    _message.value = context.getString(R.string.doc_save_failed, reason)
                 }
         }
     }
@@ -401,9 +412,9 @@ class DocumentCapture(
         scope.launch {
             val trashed = withContext(Dispatchers.IO) { store.trash(projectId, relativePath) }
             _message.value = if (trashed != null) {
-                "Deleted $relativePath."
+                context.getString(R.string.doc_deleted_path, relativePath)
             } else {
-                "Could not delete $relativePath: it is not in this ledger."
+                context.getString(R.string.doc_delete_not_in_ledger, relativePath)
             }
             refreshTrash(projectId)
             onDone(trashed)
@@ -424,9 +435,9 @@ class DocumentCapture(
     suspend fun restoreFromTrash(trashed: DocumentStore.Trashed): Boolean {
         val back = restoreFile(trashed)
         _message.value = if (back) {
-            "Restored ${trashed.relativePath}."
+            context.getString(R.string.doc_restored_path, trashed.relativePath)
         } else {
-            "Could not restore ${trashed.relativePath}: a file with that name is already there."
+            context.getString(R.string.doc_restore_clash, trashed.relativePath)
         }
         refreshTrash(trashed.projectId)
         return back
@@ -435,14 +446,14 @@ class DocumentCapture(
     /** Deletes one trashed document for good. */
     suspend fun deleteFromTrash(trashed: DocumentStore.Trashed) {
         withContext(Dispatchers.IO) { store.deleteForever(trashed) }
-        _message.value = "Deleted ${trashed.relativePath} for good."
+        _message.value = context.getString(R.string.doc_deleted_forever, trashed.relativePath)
         refreshTrash(trashed.projectId)
     }
 
     /** Deletes everything in the project's trash for good. */
     suspend fun emptyTrash(projectId: String) {
         withContext(Dispatchers.IO) { store.emptyTrash(projectId) }
-        _message.value = "Emptied the trash."
+        _message.value = context.getString(R.string.trash_emptied)
         refreshTrash(projectId)
     }
 

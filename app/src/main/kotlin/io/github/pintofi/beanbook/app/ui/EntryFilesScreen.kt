@@ -30,8 +30,9 @@ data class EntryFilesSettings(
 )
 
 /** Every kind of entry that can be saved from the Add page, in the order the page offers them. */
-private val KIND_LABELS = listOf(TRANSACTION_KIND to "Transaction") +
-    DirectiveKind.entries.map { it.name to it.label } + (ACCOUNT_KIND to "Accounts (open and close)")
+private val KIND_LABELS = listOf(TRANSACTION_KIND to R.string.entry_mode_transaction) +
+    DirectiveKind.entries.map { it.name to it.labelRes() } +
+    (ACCOUNT_KIND to R.string.entry_files_accounts_kind)
 
 /** The settings page: one choice of file per kind of entry. */
 @Composable
@@ -41,9 +42,9 @@ fun EntryFilesScreen(settings: EntryFilesSettings, modifier: Modifier = Modifier
             FolioNote(
                 stringResource(R.string.entry_files_note, settings.targets.mainFile),
             )
-            FolioHeading("Save each kind to")
+            FolioHeading(stringResource(R.string.entry_files_save_each_heading))
             FolioGroup {
-                KIND_LABELS.forEach { (kind, label) ->
+                KIND_LABELS.forEach { (kind, labelRes) ->
                     item {
                         FolioBody {
                             SaveToPicker(
@@ -52,7 +53,7 @@ fun EntryFilesScreen(settings: EntryFilesSettings, modifier: Modifier = Modifier
                                     onSelect = { settings.onSet(kind, it) },
                                 ),
                                 kind = kind,
-                                label = label,
+                                label = stringResource(labelRes),
                             )
                         }
                     }

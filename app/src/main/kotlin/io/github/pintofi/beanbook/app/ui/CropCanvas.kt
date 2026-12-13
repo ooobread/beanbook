@@ -40,6 +40,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -48,6 +49,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.core.domain.CropCorner
 import io.github.pintofi.beanbook.core.domain.CropEdge
 import io.github.pintofi.beanbook.core.domain.CropEditor
@@ -141,12 +143,13 @@ internal fun CropCanvas(
         if (editor.limited) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
+    val canvasCd = stringResource(R.string.crop_canvas_cd)
     Box(modifier = modifier.onSizeChanged { canvasSize = Size(it.width.toFloat(), it.height.toFloat()) }) {
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
                 .semantics {
-                    contentDescription = "The page. Drag a corner, or the middle of a side, to move it."
+                    contentDescription = canvasCd
                 }
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -321,6 +324,13 @@ private fun HandleNodes(
             editor.quad.edgeHandles(touchRadiusPx / layout.scale)
                 .map { CropHandle.Edge(it) to editor.quad.midpoint(it) }
 
+    val moveLeftLabel = stringResource(R.string.crop_move_left)
+    val moveRightLabel = stringResource(R.string.crop_move_right)
+    val moveUpLabel = stringResource(R.string.crop_move_up)
+    val moveDownLabel = stringResource(R.string.crop_move_down)
+    val moveInLabel = stringResource(R.string.crop_move_in)
+    val moveOutLabel = stringResource(R.string.crop_move_out)
+
     handles.forEach { (handle, point) ->
         val screen = layout.toScreen(point)
         val shown = point.turned(editor.rotation, editor.width, editor.height)
@@ -342,27 +352,34 @@ private fun HandleNodes(
         }
         val actions = when (handle) {
             is CropHandle.Corner -> listOf(
-                CustomAccessibilityAction("Move left") { onEditor(nudge(-1f, 0f)); true },
-                CustomAccessibilityAction("Move right") { onEditor(nudge(1f, 0f)); true },
-                CustomAccessibilityAction("Move up") { onEditor(nudge(0f, -1f)); true },
-                CustomAccessibilityAction("Move down") { onEditor(nudge(0f, 1f)); true },
+                CustomAccessibilityAction(moveLeftLabel) { onEditor(nudge(-1f, 0f)); true },
+                CustomAccessibilityAction(moveRightLabel) { onEditor(nudge(1f, 0f)); true },
+                CustomAccessibilityAction(moveUpLabel) { onEditor(nudge(0f, -1f)); true },
+                CustomAccessibilityAction(moveDownLabel) { onEditor(nudge(0f, 1f)); true },
             )
             is CropHandle.Edge -> listOf(
-                CustomAccessibilityAction("Move in") { onEditor(nudgeAcross(1f)); true },
-                CustomAccessibilityAction("Move out") { onEditor(nudgeAcross(-1f)); true },
+                CustomAccessibilityAction(moveInLabel) { onEditor(nudgeAcross(1f)); true },
+                CustomAccessibilityAction(moveOutLabel) { onEditor(nudgeAcross(-1f)); true },
             )
         }
         val name = when (handle) {
-            is CropHandle.Corner -> handle.corner.shownAs(editor.rotation).spoken() + " corner"
-            is CropHandle.Edge -> handle.edge.shownAs(editor.rotation).spoken() + " side"
+            is CropHandle.Corner -> stringResource(
+                R.string.crop_corner_handle_cd,
+                handle.corner.shownAs(editor.rotation).spoken(),
+            )
+            is CropHandle.Edge -> stringResource(
+                R.string.crop_side_handle_cd,
+                handle.edge.shownAs(editor.rotation).spoken(),
+            )
         }
+        val positionState = stringResource(R.string.crop_position_state, fromLeft, fromTop)
         Box(
             Modifier
                 .offset { IntOffset((screen.x - half).roundToInt(), (screen.y - half).roundToInt()) }
                 .size(48.dp)
                 .semantics {
                     contentDescription = name
-                    stateDescription = "$fromLeft percent from the left, $fromTop percent from the top"
+                    stateDescription = positionState
                     customActions = actions
                 }
                 .onPreviewKeyEvent { event ->
@@ -383,19 +400,25 @@ private fun HandleNodes(
     }
 }
 
-private fun CropCorner.spoken(): String = when (this) {
-    CropCorner.TOP_LEFT -> "Top left"
-    CropCorner.TOP_RIGHT -> "Top right"
-    CropCorner.BOTTOM_RIGHT -> "Bottom right"
-    CropCorner.BOTTOM_LEFT -> "Bottom left"
-}
+@Composable
+private fun CropCorner.spoken(): String = stringResource(
+    when (this) {
+        CropCorner.TOP_LEFT -> R.string.crop_top_left
+        CropCorner.TOP_RIGHT -> R.string.crop_top_right
+        CropCorner.BOTTOM_RIGHT -> R.string.crop_bottom_right
+        CropCorner.BOTTOM_LEFT -> R.string.crop_bottom_left
+    },
+)
 
-private fun CropEdge.spoken(): String = when (this) {
-    CropEdge.TOP -> "Top"
-    CropEdge.RIGHT -> "Right"
-    CropEdge.BOTTOM -> "Bottom"
-    CropEdge.LEFT -> "Left"
-}
+@Composable
+private fun CropEdge.spoken(): String = stringResource(
+    when (this) {
+        CropEdge.TOP -> R.string.crop_edge_top
+        CropEdge.RIGHT -> R.string.crop_edge_right
+        CropEdge.BOTTOM -> R.string.crop_edge_bottom
+        CropEdge.LEFT -> R.string.crop_edge_left
+    },
+)
 
 /** Which side [this] one is shown as once the picture is turned [rotation] degrees clockwise. */
 private fun CropEdge.shownAs(rotation: Int): CropEdge = CropEdge.entries[(ordinal + rotation / 90) % 4]

@@ -1,5 +1,8 @@
 package io.github.pintofi.beanbook.app.onboarding
 
+import android.content.Context
+import io.github.pintofi.beanbook.app.R
+
 /**
  * Says in plain words what Beancount objected to in the ledger the setup wrote.
  *
@@ -53,9 +56,57 @@ object SetupFailure {
         return if (more > 0) "$first (And $more more.)" else first
     }
 
+    /** Localised variant of [explain] for Android UI. */
+    fun explain(context: Context, errors: List<String>): String {
+        if (errors.isEmpty()) return context.getString(R.string.setup_err_empty)
+        val first = describeLocalized(context, errors.first())
+        val more = errors.size - 1
+        return if (more > 0) context.getString(R.string.setup_err_more, first, more) else first
+    }
+
     private fun describe(raw: String): String {
         val message = raw.replace(POSITION, "").trim()
         for ((pattern, say) in RULES) pattern.find(message)?.let { return say(it) }
         return "Beancount reported: $message"
     }
+
+    private fun describeLocalized(context: Context, raw: String): String {
+        val message = raw.replace(POSITION, "").trim()
+        LOCALIZED_RULES.forEach { (pattern, say) ->
+            pattern.find(message)?.let { return say(context, it) }
+        }
+        return context.getString(R.string.setup_err_reported, message)
+    }
+
+    private val LOCALIZED_RULES: List<Pair<Regex, (Context, MatchResult) -> String>> = listOf(
+        Regex("""Invalid currency (\S+) for account '(.+?)'""") to { ctx, m ->
+            ctx.getString(R.string.setup_err_invalid_currency, m.groupValues[2], m.groupValues[1])
+        },
+        Regex("""Invalid reference to unknown account '(.+?)'""") to { ctx, m ->
+            ctx.getString(R.string.setup_err_unknown_account, m.groupValues[1])
+        },
+        Regex("""Duplicate open directive for (.+)""") to { ctx, m ->
+            ctx.getString(R.string.setup_err_duplicate_open, m.groupValues[1].trim())
+        },
+        Regex("""Duplicate commodity directive for '?(.+?)'?$""") to { ctx, m ->
+            ctx.getString(R.string.setup_err_duplicate_commodity, m.groupValues[1])
+        },
+        Regex("""(?:Unknown currency|Missing Commodity directive for) '?(\S+?)'?$""") to { ctx, m ->
+            ctx.getString(R.string.setup_err_unknown_currency, m.groupValues[1])
+        },
+        Regex("""Non-leaf account '(.+?)' has postings""") to { ctx, m ->
+            ctx.getString(R.string.setup_err_non_leaf, m.groupValues[1])
+        },
+        Regex("""Balance failed for '(.+?)': expected (.+?) != accumulated (.+)""") to { ctx, m ->
+            ctx.getString(
+                R.string.setup_err_balance_failed,
+                m.groupValues[1],
+                m.groupValues[2],
+                m.groupValues[3],
+            )
+        },
+        Regex("""Transaction does not balance""") to { ctx, _ ->
+            ctx.getString(R.string.setup_err_unbalanced)
+        },
+    )
 }

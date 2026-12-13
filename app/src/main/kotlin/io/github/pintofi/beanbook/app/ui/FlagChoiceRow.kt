@@ -59,6 +59,7 @@ internal fun FlagChoiceRow(
             FlagOption.entries.forEach { option ->
                 val selected = choice.option == option
                 val mark = markFor(option)
+                val optionDesc = describeOption(option, choice)
                 FilterChip(
                     selected = selected,
                     onClick = { onChoice(choice.choose(option)) },
@@ -68,7 +69,7 @@ internal fun FlagChoiceRow(
                         .heightIn(min = 48.dp)
                         .semantics {
                             role = Role.RadioButton
-                            contentDescription = describeOption(option, choice)
+                            contentDescription = optionDesc
                         },
                 )
             }
@@ -84,6 +85,7 @@ private fun OtherFlagField(choice: FlagChoice, onChoice: (FlagChoice) -> Unit) {
     val problem = if (BeancountText.TRANSACTION_FLAG.matches(flag)) null else DraftProblem.InvalidFlag(flag)
     // An empty field is not scolded until it has been left: the chip was only just chosen.
     val showProblem = problem != null && (flag.isNotEmpty() || touched)
+    val otherFlagCd = stringResource(R.string.flag_other_cd)
     OutlinedTextField(
         value = choice.otherText,
         onValueChange = { onChoice(choice.withOther(it.take(MAX_TYPED))) },
@@ -94,9 +96,9 @@ private fun OtherFlagField(choice: FlagChoice, onChoice: (FlagChoice) -> Unit) {
         supportingText = {
             Text(
                 if (showProblem) {
-                    problem.describe()
+                    problem.localized()
                 } else {
-                    "One capital letter, or & # ? %"
+                    stringResource(R.string.flag_other_hint)
                 },
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -110,7 +112,7 @@ private fun OtherFlagField(choice: FlagChoice, onChoice: (FlagChoice) -> Unit) {
         modifier = Modifier
             .width(180.dp)
             .onFocusChanged { if (!it.isFocused && choice.otherText.isEmpty()) touched = true }
-            .semantics { contentDescription = "Other flag: one capital letter, or one of & # ? %" },
+            .semantics { contentDescription = otherFlagCd },
     )
 }
 
@@ -122,22 +124,24 @@ private fun markFor(option: FlagOption): LedgerMark = when (option) {
     FlagOption.OTHER -> LedgerMark.FLAGGED
 }
 
+@Composable
 private fun labelFor(option: FlagOption, choice: FlagChoice): String = when (option) {
-    FlagOption.CLEARED -> "Cleared *"
-    FlagOption.PENDING -> "Pending !"
+    FlagOption.CLEARED -> stringResource(R.string.flag_cleared_btn)
+    FlagOption.PENDING -> stringResource(R.string.flag_pending_btn)
     FlagOption.OTHER -> if (choice.option == FlagOption.OTHER && choice.flag.isNotEmpty()) {
-        "Other ${choice.flag}"
+        stringResource(R.string.flag_other_value_btn, choice.flag)
     } else {
-        "Other"
+        stringResource(R.string.flag_other_btn)
     }
 }
 
+@Composable
 private fun describeOption(option: FlagOption, choice: FlagChoice): String = when (option) {
-    FlagOption.CLEARED -> "Cleared, the flag *"
-    FlagOption.PENDING -> "Pending, the flag !"
+    FlagOption.CLEARED -> stringResource(R.string.flag_cleared_cd)
+    FlagOption.PENDING -> stringResource(R.string.flag_pending_cd)
     FlagOption.OTHER -> if (choice.option == FlagOption.OTHER && choice.flag.isNotEmpty()) {
-        "Other flag ${choice.flag}"
+        stringResource(R.string.flag_other_value_cd, choice.flag)
     } else {
-        "Other flag, type which"
+        stringResource(R.string.flag_other_type_cd)
     }
 }

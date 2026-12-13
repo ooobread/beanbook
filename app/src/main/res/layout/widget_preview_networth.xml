@@ -188,7 +188,7 @@
                 android:maxLines="1"
                 android:ellipsize="end"
                 android:textSize="11sp"
-                android:text="Household · 20 Sep 09:41"
+                android:text="@string/widget_preview_footnote"
                 android:textColor="@color/widget_footnote" />
 
         </LinearLayout>

@@ -93,7 +93,7 @@ fun ImportDialogs(
         // The same moving banner as the copy that follows, where a bare line of text looked stuck.
         is ImportState.Reading -> AlertDialog(
             onDismissRequest = {},
-            text = { WorkingBanner("Reading ${state.name}…") },
+            text = { WorkingBanner(stringResource(R.string.import_reading_file, state.name)) },
             confirmButton = {},
         )
         is ImportState.NeedsFolder -> NeedsFolderDialog(state, onChooseFolder, onImportAlone, onCancel)
@@ -171,6 +171,7 @@ private fun NeedsFolderDialog(
 @Composable
 private fun PreviewDialog(state: ImportState.Preview, onImport: () -> Unit, onCancel: () -> Unit) {
     val title = stringResource(R.string.import_preview_title, state.name)
+    val importCd = stringResource(R.string.import_these_files_cd)
     AlertDialog(
         onDismissRequest = onCancel,
         modifier = Modifier.semantics { paneTitle = title },
@@ -193,18 +194,19 @@ private fun PreviewDialog(state: ImportState.Preview, onImport: () -> Unit, onCa
                     ) { state.lines.forEach { PreviewRow(it) } }
                 }
                 if (state.unresolved.isNotEmpty()) {
-                    val shown = state.unresolved.take(UNRESOLVED_SHOWN).map(::describe)
+                    val shown = state.unresolved.take(UNRESOLVED_SHOWN).map { localizedDescribe(it) }
                     val more = state.unresolved.size - UNRESOLVED_SHOWN
+                    val listText = shown.joinToString("; ") +
+                        if (more > 0) stringResource(R.string.import_unresolved_more, more) else ""
                     MessageBox(
-                        "Not reachable, so not imported: " + shown.joinToString("; ") +
-                            if (more > 0) "; and $more more" else "",
+                        stringResource(R.string.import_unresolved_prefix, listText),
                         kind = NoticeKind.ERROR,
                     )
                 }
             }
         },
         confirmButton = {
-            Button(onClick = onImport, modifier = Modifier.semantics { contentDescription = "Import these files" }) {
+            Button(onClick = onImport, modifier = Modifier.semantics { contentDescription = importCd }) {
                 Text(stringResource(R.string.import_label))
             }
         },
@@ -250,6 +252,24 @@ private fun PreviewRow(line: PreviewLine) {
 
 private const val WRITTEN_SHOWN = 8
 private const val UNRESOLVED_SHOWN = 5
+
+@Composable
+private fun localizedDescribe(link: UnresolvedLink): String {
+    val where = if (link.line > 0) {
+        stringResource(R.string.import_link_where_line, link.file, link.line)
+    } else {
+        link.file
+    }
+    val whyRes = when (link.problem) {
+        LinkProblem.NOT_FOUND -> R.string.import_link_not_found
+        LinkProblem.NO_MATCH -> R.string.import_link_no_match
+        LinkProblem.ABSOLUTE -> R.string.import_link_absolute
+        LinkProblem.OUTSIDE -> R.string.import_link_outside
+        LinkProblem.NOT_TEXT -> R.string.import_link_not_text
+        LinkProblem.CASE_COLLISION -> R.string.import_link_case_collision
+    }
+    return stringResource(R.string.import_link_entry, where, link.text, stringResource(whyRes))
+}
 
 /** Where a link is written and what became of it, in the words of the file: nothing else is named. */
 internal fun describe(link: UnresolvedLink): String {

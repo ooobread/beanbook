@@ -1,5 +1,8 @@
 package io.github.pintofi.beanbook.app.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import io.github.pintofi.beanbook.app.R
 import java.math.BigDecimal
 
 private val NUMBER = Regex("[+-]?\\d+(\\.\\d*)?")
@@ -24,3 +27,8 @@ internal fun parseTypedAmount(text: String): BigDecimal? {
 /** What to tell the person about a box [parseTypedAmount] refused. */
 internal fun unreadableAmountMessage(text: String): String =
     "\"${text.trim()}\" is not an amount; use digits and a point, for example 4.50"
+
+/** Localised wording for [unreadableAmountMessage]. */
+@Composable
+internal fun localizedUnreadableAmount(text: String): String =
+    stringResource(R.string.problem_unreadable_amount, text.trim())

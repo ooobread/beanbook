@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.core.data.ExportTarget
 import java.io.File
 import java.io.OutputStream
@@ -31,8 +32,9 @@ class SafExportTarget(
     private val directories = mutableMapOf<String, DocumentFile>()
 
     override fun openOutput(relativePath: String): OutputStream {
-        val root = DocumentFile.fromTreeUri(ContextHolder.require(), treeUri)
-            ?: throw java.io.IOException("cannot open the chosen folder")
+        val context = ContextHolder.require()
+        val root = DocumentFile.fromTreeUri(context, treeUri)
+            ?: throw java.io.IOException(context.getString(R.string.saf_cannot_open_folder))
 
         val segments = relativePath.split('/')
         var directory = root
@@ -42,7 +44,7 @@ class SafExportTarget(
             directory = directories.getOrPut(walked) {
                 directory.findFile(segment)?.takeIf { it.isDirectory }
                     ?: directory.createDirectory(segment)
-                    ?: throw java.io.IOException("cannot create folder $walked")
+                    ?: throw java.io.IOException(context.getString(R.string.saf_cannot_create_folder, walked))
             }
         }
 
@@ -50,7 +52,7 @@ class SafExportTarget(
         val existing = directory.findFile(name)
         existing?.delete()
         val file = directory.createFile(mimeTypeFor(name), name)
-            ?: throw java.io.IOException("cannot create $relativePath")
+            ?: throw java.io.IOException(context.getString(R.string.saf_cannot_create_file, relativePath))
 
         // A DocumentsProvider may not honour the name it was given.
         //
@@ -67,14 +69,18 @@ class SafExportTarget(
         if (file.name != name) {
             val renamed = DocumentsContract.renameDocument(resolver, file.uri, name)
                 ?: throw java.io.IOException(
-                    "the provider stored $relativePath as ${file.name} and would not rename it",
+                    context.getString(R.string.saf_provider_renamed, relativePath, file.name.orEmpty()),
                 )
             return resolver.openOutputStream(renamed)
-                ?: throw java.io.IOException("Android would not let Beanbook write $relativePath")
+                ?: throw java.io.IOException(
+                    context.getString(R.string.backup_scheduled_write_denied, relativePath),
+                )
         }
 
         return resolver.openOutputStream(file.uri)
-            ?: throw java.io.IOException("Android would not let Beanbook write $relativePath")
+            ?: throw java.io.IOException(
+                context.getString(R.string.backup_scheduled_write_denied, relativePath),
+            )
     }
 
     private fun mimeTypeFor(name: String): String = when (File(name).extension.lowercase()) {

@@ -1,5 +1,6 @@
 package io.github.pintofi.beanbook.app.importing
 
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.plainReason
 import android.content.Context
 import android.net.Uri
@@ -123,7 +124,11 @@ class ImportController(
             }
             outcome.fold(
                 onSuccess = { (single, ledger, roots) -> afterFirstRead(single, ledger, roots) },
-                onFailure = { _state.value = ImportState.Failed("Could not read that file: ${it.plainReason()}") },
+                onFailure = {
+                    _state.value = ImportState.Failed(
+                        context.getString(R.string.import_read_file_failed, it.plainReason(context)),
+                    )
+                },
             )
         }
     }
@@ -131,9 +136,8 @@ class ImportController(
     private fun afterFirstRead(single: LinkedSource, ledger: LinkedLedger, documentRoots: List<String>) {
         if (ledger.files.isEmpty()) {
             val notText = ledger.unresolved.any { it.problem == LinkProblem.NOT_TEXT }
-            _state.value = ImportState.Failed(
-                if (notText) "That file is not text, so it is not a Beancount file." else "Could not read that file.",
-            )
+            val resId = if (notText) R.string.import_not_text else R.string.import_read_file_generic
+            _state.value = ImportState.Failed(context.getString(resId))
             return
         }
         val reachable = ledger.unresolved.filter { it.problem != LinkProblem.ABSOLUTE }
@@ -174,14 +178,17 @@ class ImportController(
                     if (found == null) {
                         _state.value = ImportState.NeedsFolder(
                             name, links, up, written = written,
-                            problem = "Beanbook could not find $name inside that folder. Choose the folder " +
-                                "that holds it.",
+                            problem = context.getString(R.string.import_folder_missing_file, name),
                         )
                     } else {
                         showPreview(found.source, found.ledger, found.mainFolders)
                     }
                 },
-                onFailure = { _state.value = ImportState.Failed("Could not read that folder: ${it.plainReason()}") },
+                onFailure = {
+                    _state.value = ImportState.Failed(
+                        context.getString(R.string.import_read_folder_failed, it.plainReason(context)),
+                    )
+                },
             )
         }
     }

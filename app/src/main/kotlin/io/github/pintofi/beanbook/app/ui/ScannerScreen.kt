@@ -233,7 +233,7 @@ fun ScannerScreen(
             tries += 1
         }
         chosenTarget = ScanTarget.Append
-        notice = "Page ${retaking.index + 1} retaken."
+        notice = context.getString(R.string.scanner_page_retaken, retaking.index + 1)
         previewing = retaking.index
     }
 
@@ -485,6 +485,7 @@ fun ScannerScreen(
         // The Compose viewfinder, in place of a PreviewView inside AndroidView. Fitted, not
         // filled: filling the window crops the frame to the screen's shape, so the viewfinder
         // showed less than the camera saw. Embedded, so the controls draw over it.
+        val viewfinderCd = stringResource(R.string.scanner_viewfinder_cd)
         surfaceRequest?.let { request ->
             androidx.camera.compose.CameraXViewfinder(
                 surfaceRequest = request,
@@ -496,7 +497,7 @@ fun ScannerScreen(
                 // mapped from the screen onto the camera's own buffer by the viewfinder.
                 modifier = Modifier
                     .fillMaxSize()
-                    .semantics { contentDescription = "Camera viewfinder" }
+                    .semantics { contentDescription = viewfinderCd }
                     .pointerInput(camera, request) {
                     detectTapGestures { position ->
                         val control = camera?.cameraControl ?: return@detectTapGestures
@@ -631,6 +632,22 @@ fun ScannerScreen(
         // top line, and what a page will look like on the line below. One row of both
         // put the style chips underneath the icon buttons, where they could not be read or
         // tapped.
+        val leaveScannerCd = stringResource(R.string.scanner_leave_cd)
+        val flashCd = stringResource(
+            when (flash) {
+                ImageCapture.FLASH_MODE_OFF -> R.string.scanner_flash_off_cd
+                ImageCapture.FLASH_MODE_ON -> R.string.scanner_flash_on_cd
+                else -> R.string.scanner_flash_auto_cd
+            },
+        )
+        val torchCd = stringResource(if (torch) R.string.scanner_torch_off_cd else R.string.scanner_torch_on_cd)
+        val autoCaptureCd = stringResource(
+            if (autoCapture) R.string.scanner_auto_stop_cd else R.string.scanner_auto_start_cd,
+        )
+        val autoCropCd = stringResource(
+            if (autoCrop) R.string.scanner_auto_crop_on_cd else R.string.scanner_keep_whole_on_cd,
+        )
+        val photoSizeCd = stringResource(R.string.scanner_photo_size_cd, shownSize?.label.orEmpty())
         Column(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -638,7 +655,7 @@ fun ScannerScreen(
             ) {
                 IconButton(
                     onClick = { leaveOrReturn() },
-                    modifier = Modifier.semantics { contentDescription = "Leave the scanner" },
+                    modifier = Modifier.semantics { contentDescription = leaveScannerCd },
                 ) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
@@ -648,7 +665,7 @@ fun ScannerScreen(
                 }
                 if (target is ScanTarget.Replace) {
                     Text(
-                        "Retake page ${target.index + 1}",
+                        stringResource(R.string.scanner_retake_page, target.index + 1),
                         color = Color.White,
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -665,11 +682,7 @@ fun ScannerScreen(
                     }
                 },
                 modifier = Modifier.semantics {
-                    contentDescription = when (flash) {
-                        ImageCapture.FLASH_MODE_OFF -> "Flash is off"
-                        ImageCapture.FLASH_MODE_ON -> "Flash is on"
-                        else -> "Flash is automatic"
-                    }
+                    contentDescription = flashCd
                 },
             ) {
                 Icon(
@@ -688,7 +701,7 @@ fun ScannerScreen(
                     camera?.cameraControl?.enableTorch(torch)
                 },
                 modifier = Modifier.semantics {
-                    contentDescription = if (torch) "Turn the light off" else "Turn the light on"
+                    contentDescription = torchCd
                 },
             ) {
                 // A lamp, not a flash: two struck-through bolts side by side said nothing
@@ -702,11 +715,7 @@ fun ScannerScreen(
             IconButton(
                 onClick = { autoCapture = !autoCapture },
                 modifier = Modifier.semantics {
-                    contentDescription = if (autoCapture) {
-                        "Stop shooting pages automatically"
-                    } else {
-                        "Shoot a page as soon as it is in frame"
-                    }
+                    contentDescription = autoCaptureCd
                 },
             ) {
                 Icon(
@@ -718,11 +727,7 @@ fun ScannerScreen(
                 IconButton(
                     onClick = { autoCrop = !autoCrop },
                     modifier = Modifier.semantics {
-                        contentDescription = if (autoCrop) {
-                            "Crop to the page automatically is on"
-                        } else {
-                            "Keep the whole photo is on"
-                        }
+                        contentDescription = autoCropCd
                     },
                 ) {
                     Icon(
@@ -735,7 +740,7 @@ fun ScannerScreen(
                     IconButton(
                         onClick = { photoMenu = true },
                         modifier = Modifier.semantics {
-                            contentDescription = "Photo size: ${shownSize?.label}"
+                            contentDescription = photoSizeCd
                         },
                     ) { Icon(Icons.Filled.PhotoSizeSelectLarge, contentDescription = null, tint = Color.White) }
                     androidx.compose.material3.DropdownMenu(
@@ -745,11 +750,16 @@ fun ScannerScreen(
                         photoSizes.forEach { size ->
                             androidx.compose.material3.DropdownMenuItem(
                                 text = {
-                                    val note = when {
-                                        size.key == shownSize?.key -> " (selected)"
-                                        else -> ""
+                                    val note = if (size.key == shownSize?.key) {
+                                        stringResource(R.string.scanner_selected_suffix)
+                                    } else {
+                                        ""
                                     }
-                                    val default = if (size.key == defaultSize?.key) " · default" else ""
+                                    val default = if (size.key == defaultSize?.key) {
+                                        stringResource(R.string.scanner_default_suffix)
+                                    } else {
+                                        ""
+                                    }
                                     Text(size.label + default + note)
                                 },
                                 onClick = {
@@ -775,16 +785,18 @@ fun ScannerScreen(
                 ) {
                     val options: List<ScanStyle?> = listOf(null) + ScanStyle.entries
                     options.forEach { option ->
+                        val styleLabel = option?.label() ?: stringResource(R.string.scanner_style_automatic)
+                        val styleCd = if (option == null) {
+                            stringResource(R.string.scanner_style_auto_cd)
+                        } else {
+                            stringResource(R.string.scanner_style_pick_cd, styleLabel)
+                        }
                         FilterChip(
                             selected = chosenStyle == option?.name,
                             onClick = { chosenStyle = option?.name },
-                            label = { Text(option?.label() ?: "Automatic") },
+                            label = { Text(styleLabel) },
                             modifier = Modifier.semantics {
-                                contentDescription = if (option == null) {
-                                    "Capture pages in the style the scanner chooses"
-                                } else {
-                                    "Capture pages in ${option.label()}"
-                                }
+                                contentDescription = styleCd
                                 role = androidx.compose.ui.semantics.Role.RadioButton
                             },
                         )
@@ -828,6 +840,8 @@ fun ScannerScreen(
                 // which page it was or let the others be reached. The strip does both jobs,
                 // so the box is gone and its width stays, because it is what keeps the
                 // shutter in the middle of the screen rather than left of it.
+                val addPhotosCd = stringResource(R.string.scanner_add_photos_cd)
+                val reviewPagesCd = stringResource(R.string.scanner_review_pages_cd, pages.size)
                 if (target is ScanTarget.Append) IconButton(
                     onClick = {
                         importPictures.launch(
@@ -838,7 +852,7 @@ fun ScannerScreen(
                     },
                     enabled = !busy,
                     modifier = Modifier.size(56.dp).semantics {
-                        contentDescription = "Add pages from photos on this phone"
+                        contentDescription = addPhotosCd
                     },
                 ) {
                     Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = Color.White)
@@ -856,7 +870,7 @@ fun ScannerScreen(
                     onClick = { previewing = pages.lastIndex },
                     enabled = pages.isNotEmpty(),
                     modifier = Modifier.size(56.dp).semantics {
-                        contentDescription = "Review the ${pages.size} pages"
+                        contentDescription = reviewPagesCd
                     },
                 ) {
                     Icon(
@@ -879,7 +893,7 @@ fun ScannerScreen(
             startAt = index,
             review = review,
             onDone = onDone,
-            backLabel = "Back to the camera",
+            backLabel = stringResource(R.string.scanner_back_camera_cd),
             onBack = { previewing = null; notice = null },
             onRetake = { retaking ->
                 chosenTarget = ScanTarget.Replace(retaking, batch.pages[retaking].source)
@@ -891,12 +905,15 @@ fun ScannerScreen(
     }
 }
 
-private fun ScanStyle.label(): String = when (this) {
-    ScanStyle.COLOUR -> "Colour"
-    ScanStyle.DOCUMENT -> "Document"
-    ScanStyle.GREYSCALE -> "Greyscale"
-    ScanStyle.BLACK_AND_WHITE -> "Black and white"
-}
+@Composable
+private fun ScanStyle.label(): String = stringResource(
+    when (this) {
+        ScanStyle.COLOUR -> R.string.scan_style_colour
+        ScanStyle.DOCUMENT -> R.string.scan_style_document
+        ScanStyle.GREYSCALE -> R.string.scan_style_greyscale
+        ScanStyle.BLACK_AND_WHITE -> R.string.scan_style_bw
+    },
+)
 
 /** The batch so far, each page drawn as itself rather than named. */
 @Composable
@@ -914,6 +931,8 @@ private fun PageStrip(
     val reorder = sh.calvin.reorderable.rememberReorderableLazyListState(listState) { from, to ->
         onMovePage(from.index, to.index)
     }
+    val moveEarlierLabel = stringResource(R.string.scanner_move_earlier)
+    val moveLaterLabel = stringResource(R.string.scanner_move_later)
     LazyRow(
         state = listState,
         modifier = Modifier.fillMaxWidth().height(96.dp).padding(horizontal = 12.dp),
@@ -923,6 +942,8 @@ private fun PageStrip(
             val page = pages[index]
             // Rendered as it will be filed, crop included, off the main thread.
             val bitmap = rememberRenderedPage(page, fileFor(page.source))
+            val dragCd = stringResource(R.string.scanner_page_drag_cd, index + 1)
+            val removeCd = stringResource(R.string.scanner_remove_page_cd, index + 1)
             ReorderableItem(reorder, key = page.source) { dragging ->
             Box(
                 modifier = Modifier
@@ -932,12 +953,12 @@ private fun PageStrip(
                     .clip(RoundedCornerShape(6.dp))
                     .background(Color.DarkGray)
                     .semantics {
-                        contentDescription = "Page ${index + 1}. Hold and drag to move it."
+                        contentDescription = dragCd
                         customActions = listOfNotNull(
-                            androidx.compose.ui.semantics.CustomAccessibilityAction("Move page earlier") {
+                            androidx.compose.ui.semantics.CustomAccessibilityAction(moveEarlierLabel) {
                                 onMovePage(index, index - 1); true
                             }.takeIf { index > 0 },
-                            androidx.compose.ui.semantics.CustomAccessibilityAction("Move page later") {
+                            androidx.compose.ui.semantics.CustomAccessibilityAction(moveLaterLabel) {
                                 onMovePage(index, index + 1); true
                             }.takeIf { index < pages.size - 1 },
                         )
@@ -966,7 +987,7 @@ private fun PageStrip(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .size(24.dp)
-                        .semantics { contentDescription = "Remove page ${index + 1}" },
+                        .semantics { contentDescription = removeCd },
                 ) {
                     Icon(
                         Icons.Filled.Close,
@@ -1003,6 +1024,7 @@ private fun ShutterButton(
         aimed -> Color(0xFF80D5D4)
         else -> Color(0xFF80D5D4).copy(alpha = 0.5f)
     }
+    val captureCd = stringResource(if (auto) R.string.scanner_capture_auto_cd else R.string.scanner_capture_cd)
     Box(
         modifier = Modifier
             .size(76.dp)
@@ -1015,11 +1037,7 @@ private fun ShutterButton(
                 )
             }
             .semantics {
-                contentDescription = if (auto) {
-                    "Capture this page. Pages are also captured automatically"
-                } else {
-                    "Capture this page"
-                }
+                contentDescription = captureCd
             },
         contentAlignment = Alignment.Center,
     ) {

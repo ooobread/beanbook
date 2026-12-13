@@ -2,6 +2,7 @@ package io.github.pintofi.beanbook.app.ui
 
 import io.github.pintofi.beanbook.app.R
 
+import androidx.annotation.StringRes
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 
@@ -102,12 +103,13 @@ fun PluginsScreen(
         // in Expert the list below installs everything it offers, and the file route was
         // noise beside it.
         if (!packages.catalogue.canInstall) {
+            val installFileCd = stringResource(R.string.plugins_install_file_cd)
             Button(
                 onClick = onInstall,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
-                    .semantics { contentDescription = "Install a plugin from a file" },
+                    .semantics { contentDescription = installFileCd },
             ) { Text(stringResource(R.string.install_from_a_file)) }
         }
 
@@ -119,7 +121,7 @@ fun PluginsScreen(
 
         // Plugins added from a file, which only the list above used to lack a route for.
         if (rows.isNotEmpty()) {
-            FolioHeading("Added from a file")
+            FolioHeading(stringResource(R.string.plugins_added_from_file))
             FolioGroup {
                 rows.forEach { row ->
                     item {
@@ -152,16 +154,16 @@ fun PluginsScreen(
 
         // Last, because it is the way out when a plugin breaks loading, not something set
         // on every visit. The whole row toggles, not just the switch at its edge.
-        FolioHeading("When a plugin stops the ledger opening")
+        FolioHeading(stringResource(R.string.plugins_safe_mode_heading))
         FolioGroup {
             item {
                 FolioSwitchRow(
                     title = stringResource(R.string.safe_mode),
-                    detail = "Load the ledger with no plugins, for when one stops it from opening.",
+                    detail = stringResource(R.string.plugins_safe_mode_detail),
                     checked = safeMode,
                     onCheckedChange = onSetSafeMode,
                     icon = Icons.Outlined.HealthAndSafety,
-                    describe = "Safe mode: hold every plugin back",
+                    describe = stringResource(R.string.plugins_safe_mode_cd),
                 )
             }
         }
@@ -179,9 +181,10 @@ fun PluginsScreen(
  */
 @Composable
 private fun UnsandboxedWarning(policy: PluginPolicy) {
+    val warningCd = stringResource(R.string.plugins_warning_cd)
     Notice(
         NoticeTone.ATTENTION,
-        modifier = Modifier.semantics { contentDescription = "What running a plugin means" },
+        modifier = Modifier.semantics { contentDescription = warningCd },
     ) {
         Text(
             stringResource(R.string.a_plugin_is_a_program_you_are_trusting),
@@ -209,7 +212,7 @@ internal fun PluginStatusLine(status: PluginStatus) {
     when (status) {
         PluginStatus.Unknown -> Unit
         PluginStatus.Checking -> Text(
-            "Checking…",
+            stringResource(R.string.plugins_checking),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
@@ -217,12 +220,15 @@ internal fun PluginStatusLine(status: PluginStatus) {
         PluginStatus.Loaded -> Row(verticalAlignment = Alignment.CenterVertically) {
             StampMark(LedgerMark.CLEARED, decorative = true, modifier = Modifier.padding(end = Measure.snug))
             Text(
-                "Loaded with your ledger",
+                stringResource(R.string.plugins_loaded),
                 style = MaterialTheme.typography.bodySmall,
                 color = BeancountTheme.ledger.rule,
             )
         }
-        is PluginStatus.Failed -> MessageBox("Did not load: ${status.reason}", kind = NoticeKind.ERROR)
+        is PluginStatus.Failed -> MessageBox(
+            stringResource(R.string.plugins_did_not_load, status.reason),
+            kind = NoticeKind.ERROR,
+        )
     }
 }
 
@@ -240,6 +246,11 @@ private fun PluginCard(
     var confirming by remember(row.plugin.id) { mutableStateOf(false) }
     var replacing by remember(row.plugin.id) { mutableStateOf(false) }
     val plugin = row.plugin
+    val confirmRemoveCd = stringResource(R.string.plugins_remove_confirm_cd, plugin.name)
+    val replaceChooseCd = stringResource(R.string.plugins_replace_choose_cd, plugin.name)
+    val replaceCd = stringResource(R.string.plugins_replace_cd, plugin.name)
+    val removeCd = stringResource(R.string.plugins_remove_cd, plugin.name)
+    val goBackCd = stringResource(R.string.plugins_goback_cd, plugin.name)
 
     Column {
         FolioSwitchRow(
@@ -247,7 +258,7 @@ private fun PluginCard(
             checked = plugin.enabled,
             onCheckedChange = { onSetEnabled(plugin.id, it) },
             icon = Icons.Outlined.Extension,
-            describe = "Load ${plugin.name}",
+            describe = stringResource(R.string.plugins_load_cd, plugin.name),
         )
         FolioBody(modifier = Modifier.padding(top = 0.dp)) {
             PluginStatusLine(status)
@@ -262,17 +273,17 @@ private fun PluginCard(
                 is PluginIntegrity.Changed -> Warning(
                     stringResource(R.string.plugin_changed),
                 )
-                PluginIntegrity.Missing -> Warning("Its files are gone, so it is not loaded. Remove it.")
+                PluginIntegrity.Missing -> Warning(stringResource(R.string.plugins_missing_files))
             }
             if (confirming) {
                 Text(
-                    "Remove ${plugin.name}? Your ledger is not changed.",
+                    stringResource(R.string.plugins_remove_confirm, plugin.name),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { confirming = false; onRemove(plugin.id) },
-                        modifier = Modifier.semantics { contentDescription = "Confirm removing ${plugin.name}" },
+                        modifier = Modifier.semantics { contentDescription = confirmRemoveCd },
                     ) { Text(stringResource(R.string.remove)) }
                     OutlinedButton(onClick = { confirming = false }) { Text(stringResource(R.string.cancel)) }
                 }
@@ -284,9 +295,7 @@ private fun PluginCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = { replacing = false; onReplace(plugin.id) },
-                        modifier = Modifier.semantics {
-                            contentDescription = "Choose the file to replace ${plugin.name}"
-                        },
+                        modifier = Modifier.semantics { contentDescription = replaceChooseCd },
                     ) { Text(stringResource(R.string.choose_file)) }
                     OutlinedButton(onClick = { replacing = false }) { Text(stringResource(R.string.cancel)) }
                 }
@@ -294,20 +303,18 @@ private fun PluginCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { replacing = true },
-                        modifier = Modifier.semantics { contentDescription = "Replace ${plugin.name} with a file" },
+                        modifier = Modifier.semantics { contentDescription = replaceCd },
                     ) { Text(stringResource(R.string.replace_with_a_file)) }
                     OutlinedButton(
                         onClick = { confirming = true },
-                        modifier = Modifier.semantics { contentDescription = "Remove ${plugin.name}" },
+                        modifier = Modifier.semantics { contentDescription = removeCd },
                     ) { Text(stringResource(R.string.remove)) }
                 }
                 if (source?.available == true) PluginSource(plugin, source)
                 if (row.previous != null) {
                     OutlinedButton(
                         onClick = { onGoBack(plugin.id) },
-                        modifier = Modifier.semantics {
-                            contentDescription = "Go back to the earlier copy of ${plugin.name}"
-                        },
+                        modifier = Modifier.semantics { contentDescription = goBackCd },
                     ) { Text(stringResource(R.string.go_back_to_the_earlier_copy)) }
                 }
             }
@@ -348,7 +355,7 @@ private fun PackagesSection(
     val onCancel = packages.onCancel
     val onRemoveAll = packages.onRemoveAll
 
-    FolioHeading("Extra Python packages")
+    FolioHeading(stringResource(R.string.packages_heading))
 
     if (!policy.allowsPackageDownload) {
         FolioNote(
@@ -358,6 +365,10 @@ private fun PackagesSection(
     }
 
     var wanted by remember { mutableStateOf("") }
+    val confirmCd = stringResource(R.string.packages_confirm_cd)
+    val downloadCd = stringResource(R.string.packages_download_cd)
+    val nameCd = stringResource(R.string.packages_name_cd)
+    val checkNeedsCd = stringResource(R.string.packages_check_needs_cd)
 
     if (installed.isNotEmpty() || packages.canGoBack) PackageUpdates(packages)
 
@@ -365,20 +376,24 @@ private fun PackagesSection(
         item {
             FolioBody {
                 when (status) {
-                    is PackagesStatus.Resolving -> StatusLine("Working out what ${status.request} needs…")
+                    is PackagesStatus.Resolving ->
+                        StatusLine(stringResource(R.string.packages_resolving, status.request))
 
-                    is PackagesStatus.Fetching -> StatusLine("Downloading ${status.request}…")
+                    is PackagesStatus.Fetching ->
+                        StatusLine(stringResource(R.string.packages_fetching, status.request))
 
                     is PackagesStatus.Confirming -> Notice(
                         NoticeTone.ATTENTION,
-                        modifier = Modifier.semantics {
-                            contentDescription = "What fetching would download"
-                        },
+                        modifier = Modifier.semantics { contentDescription = confirmCd },
                     ) {
                         val resolution = status.resolution
                         run {
                             Text(
-                                "${resolution.wheels.size} packages to download",
+                                pluralStringResource(
+                                    R.plurals.packages_to_download,
+                                    resolution.wheels.size,
+                                    resolution.wheels.size,
+                                ),
                                 style = MaterialTheme.typography.titleSmall,
                             )
                             Text(
@@ -394,10 +409,10 @@ private fun PackagesSection(
                             )
                             if (resolution.unavailable.isNotEmpty()) {
                                 Text(
-                                    "Not available for this device: " +
-                                        resolution.unavailable.joinToString(", ") +
-                                        ". Anything that needs one of those will fail with its name " +
-                                        "rather than silently.",
+                                    stringResource(
+                                        R.string.packages_unavailable,
+                                        resolution.unavailable.joinToString(", "),
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
@@ -408,9 +423,7 @@ private fun PackagesSection(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
                                     onClick = onConfirm,
-                                    modifier = Modifier.semantics {
-                                        contentDescription = "Download these packages"
-                                    },
+                                    modifier = Modifier.semantics { contentDescription = downloadCd },
                                 ) { Text(stringResource(R.string.download)) }
                                 OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.not_now)) }
                             }
@@ -426,14 +439,14 @@ private fun PackagesSection(
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .semantics { contentDescription = "Name of a package to fetch" },
+                                .semantics { contentDescription = nameCd },
                         )
                         Button(
                             onClick = { onRequest(wanted); wanted = "" },
                             enabled = wanted.isNotBlank(),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .semantics { contentDescription = "See what this would download" },
+                                .semantics { contentDescription = checkNeedsCd },
                         ) { Text(stringResource(R.string.see_what_it_needs)) }
                     }
                 }
@@ -450,8 +463,9 @@ private fun PackagesSection(
         // 2026-10-10): `numpy`, `numpy-2.1.3.dist-info` and `numpy.libs` are one thing to a
         // person, "numpy 2.1.3".
         val grouped = remember(installed) { groupFetched(installed) }
-        FolioHeading("Fetched and available to plugins")
+        FolioHeading(stringResource(R.string.packages_fetched_heading))
         val fetchedLabel = pluralStringResource(R.plurals.fetched_packages, grouped.size, grouped.size)
+        val removeAllCd = stringResource(R.string.packages_remove_all_cd)
         FolioGroup(
             modifier = Modifier.semantics { contentDescription = fetchedLabel },
         ) {
@@ -459,7 +473,7 @@ private fun PackagesSection(
                 item {
                     FolioRow(
                         title = pkg.name,
-                        detail = pkg.version?.let { "Version $it" },
+                        detail = pkg.version?.let { stringResource(R.string.packages_version, it) },
                         icon = Icons.Outlined.Inventory2,
                     )
                 }
@@ -471,23 +485,21 @@ private fun PackagesSection(
             // has no dependency graph to work out which packages a removed plugin was the
             // only user of. What it can say truthfully is that nothing is left to use
             // them, and offer the removal that already exists.
-            FolioNote("No plugins are installed any more, and these are only useful to plugins.")
+            FolioNote(stringResource(R.string.packages_no_plugins_left))
         }
         var confirmingRemoval by remember { mutableStateOf(false) }
         if (confirmingRemoval) {
             ConfirmRemoval(
                 title = stringResource(R.string.remove_every_fetched_package),
                 body = pluralStringResource(R.plurals.remove_fetched_body, grouped.size, grouped.size),
-                action = "Remove",
+                action = stringResource(R.string.remove),
                 onConfirm = onRemoveAll,
                 onDismiss = { confirmingRemoval = false },
             )
         }
         OutlinedButton(
             onClick = { confirmingRemoval = true },
-            modifier = Modifier.semantics {
-                contentDescription = "Remove every fetched package"
-            },
+            modifier = Modifier.semantics { contentDescription = removeAllCd },
         ) { Text(stringResource(R.string.remove_fetched_packages)) }
     }
 }
@@ -517,7 +529,7 @@ internal fun CatalogueSection(
     // could add", and a search or a filter could hide an installed plugin altogether.
     val installed = catalogue.entries.filter { it.id in catalogue.installed }
     if (installed.isNotEmpty()) {
-        FolioHeading("Installed plugins")
+        FolioHeading(stringResource(R.string.plugins_installed_heading))
         if (catalogue.canCheck) {
             CheckForUpdates(catalogue)
             AutomaticChecks()
@@ -527,7 +539,11 @@ internal fun CatalogueSection(
         }
     }
 
-    FolioHeading(if (catalogue.canInstall) "Plugins you can install" else "Plugins people use")
+    FolioHeading(
+        stringResource(
+            if (catalogue.canInstall) R.string.plugins_can_install_heading else R.string.plugins_people_use_heading,
+        ),
+    )
     if (!catalogue.canInstall) {
         FolioNote(
             stringResource(R.string.plugins_no_download),
@@ -541,12 +557,14 @@ internal fun CatalogueSection(
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
         modifier = Modifier.fillMaxWidth(),
     )
+    val kindLabels = PluginKind.entries.associateWith { stringResource(it.labelRes()) }
+    val kindCds = PluginKind.entries.associateWith { stringResource(it.describedRes()) }
     ConnectedChoiceRow(
         options = PluginKind.entries,
         selected = kind,
         onSelect = { kind = it },
-        label = { it.label },
-        describe = { "Show ${it.described}" },
+        label = { kindLabels.getValue(it) },
+        describe = { kindCds.getValue(it) },
         maxLines = 1,
         modifier = Modifier.fillMaxWidth(),
     )
@@ -562,7 +580,7 @@ internal fun CatalogueSection(
             words.all { it in text }
         }
     if (shown.isEmpty()) {
-        FolioNote("No plugin matches.")
+        FolioNote(stringResource(R.string.plugins_no_match))
     }
     val visible = if (expanded) shown else shown.take(CATALOGUE_PREVIEW)
     FolioGroup {
@@ -570,16 +588,16 @@ internal fun CatalogueSection(
     }
     val hidden = shown.size - visible.size
     if (hidden > 0) {
+        val showMoreCd = stringResource(R.string.plugins_show_more_cd, hidden)
         OutlinedButton(
             onClick = { expanded = true },
-            modifier = Modifier.semantics {
-                contentDescription = "Show the other $hidden plugins"
-            },
-        ) { Text("Show more ($hidden)") }
+            modifier = Modifier.semantics { contentDescription = showMoreCd },
+        ) { Text(stringResource(R.string.plugins_show_more, hidden)) }
     } else if (expanded && shown.size > CATALOGUE_PREVIEW) {
+        val showFewerCd = stringResource(R.string.plugins_show_fewer_cd)
         OutlinedButton(
             onClick = { expanded = false },
-            modifier = Modifier.semantics { contentDescription = "Show fewer plugins" },
+            modifier = Modifier.semantics { contentDescription = showFewerCd },
         ) { Text(stringResource(R.string.show_fewer)) }
     }
 }
@@ -593,6 +611,20 @@ internal enum class PluginKind(val label: String, val described: String) {
     BEANCOUNT("Beancount", "plugins that change how the ledger loads"),
     FAVA("Fava", "plugins that add pages to Reports"),
     ;
+
+    @StringRes
+    fun labelRes(): Int = when (this) {
+        ALL -> R.string.plugins_kind_all
+        BEANCOUNT -> R.string.plugins_kind_beancount
+        FAVA -> R.string.plugins_kind_fava
+    }
+
+    @StringRes
+    fun describedRes(): Int = when (this) {
+        ALL -> R.string.plugins_kind_all_cd
+        BEANCOUNT -> R.string.plugins_kind_beancount_cd
+        FAVA -> R.string.plugins_kind_fava_cd
+    }
 
     fun includes(kind: String): Boolean = when (this) {
         ALL -> true
@@ -613,6 +645,9 @@ private fun CatalogueRow(
     val updatable = installed && (upstreamVersion != null || entry.updatesFrom(installedVersion))
     val updateTo = upstreamVersion ?: entry.install?.version
     val working = catalogue.status
+    val updateCd = stringResource(R.string.plugins_update_cd, entry.name)
+    val removeCd = stringResource(R.string.plugins_remove_cd, entry.name)
+    val installCd = stringResource(R.string.plugins_install_cd, entry.name)
     FolioBody {
         Row(verticalAlignment = Alignment.Top) {
             FolioBadge(
@@ -634,7 +669,7 @@ private fun CatalogueRow(
                 // so nobody installs it to find out.
                 if (entry.status == "unsupported") {
                     Text(
-                        "Does not work on Android.",
+                        stringResource(R.string.plugins_unsupported_android),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -642,7 +677,11 @@ private fun CatalogueRow(
                 if (installed) PluginStatusLine(status)
                 if (updatable) {
                     Text(
-                        "Update available: $installedVersion → $updateTo",
+                        stringResource(
+                            R.string.plugins_update_available,
+                            installedVersion,
+                            updateTo.orEmpty(),
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -651,7 +690,9 @@ private fun CatalogueRow(
         }
         val busy = (working as? io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Installing)?.id == entry.id
         when {
-            busy -> StatusLine(if (updatable) "Updating…" else "Installing…")
+            busy -> StatusLine(
+                stringResource(if (updatable) R.string.plugins_updating else R.string.plugins_installing),
+            )
             installed -> androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(Measure.snug),
                 verticalArrangement = Arrangement.spacedBy(Measure.snug),
@@ -660,27 +701,26 @@ private fun CatalogueRow(
                     Button(
                         onClick = { catalogue.onUpdate(entry.id) },
                         enabled = working is io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Idle,
-                        modifier = Modifier.semantics { contentDescription = "Update ${entry.name}" },
+                        modifier = Modifier.semantics { contentDescription = updateCd },
                     ) { Text(stringResource(R.string.update)) }
                 }
                 catalogue.previous[entry.id]?.let { earlier ->
+                    val goBackVersionCd = stringResource(R.string.plugins_goback_version_cd, earlier, entry.name)
                     OutlinedButton(
                         onClick = { catalogue.onRollback(entry.id) },
                         enabled = working is io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Idle,
-                        modifier = Modifier.semantics {
-                            contentDescription = "Go back to $earlier of ${entry.name}"
-                        },
-                    ) { Text("Go back to $earlier") }
+                        modifier = Modifier.semantics { contentDescription = goBackVersionCd },
+                    ) { Text(stringResource(R.string.plugins_goback_version, earlier)) }
                 }
                 OutlinedButton(
                     onClick = { catalogue.onRemove(entry.id) },
-                    modifier = Modifier.semantics { contentDescription = "Remove ${entry.name}" },
+                    modifier = Modifier.semantics { contentDescription = removeCd },
                 ) { Text(stringResource(R.string.remove)) }
             }
             catalogue.canInstall && entry.install != null && entry.status != "unsupported" -> Button(
                 onClick = { catalogue.onInstall(entry.id) },
                 enabled = working is io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Idle,
-                modifier = Modifier.semantics { contentDescription = "Install ${entry.name}" },
+                modifier = Modifier.semantics { contentDescription = installCd },
             ) { Text(stringResource(R.string.install)) }
             else -> Unit
         }
@@ -709,6 +749,7 @@ private fun PluginSource(plugin: io.github.pintofi.beanbook.core.data.InstalledP
     var editing by remember(plugin.id) { mutableStateOf(false) }
     var project by remember(plugin.id) { mutableStateOf("") }
     if (editing) {
+        val saveSourceCd = stringResource(R.string.plugins_source_save_cd, plugin.name)
         OutlinedTextField(
             value = project,
             onValueChange = { project = it },
@@ -720,7 +761,7 @@ private fun PluginSource(plugin: io.github.pintofi.beanbook.core.data.InstalledP
             Button(
                 onClick = { editing = false; source.onAttach(project) },
                 enabled = project.isNotBlank(),
-                modifier = Modifier.semantics { contentDescription = "Save the source of ${plugin.name}" },
+                modifier = Modifier.semantics { contentDescription = saveSourceCd },
             ) { Text(stringResource(R.string.save)) }
             OutlinedButton(onClick = { editing = false }) { Text(stringResource(R.string.cancel)) }
         }
@@ -728,33 +769,41 @@ private fun PluginSource(plugin: io.github.pintofi.beanbook.core.data.InstalledP
     }
     val upstream = plugin.upstream
     if (upstream == null) {
+        val setSourceCd = stringResource(R.string.plugins_source_set_cd, plugin.name)
         OutlinedButton(
             onClick = { editing = true },
-            modifier = Modifier.semantics { contentDescription = "Set where ${plugin.name} comes from" },
+            modifier = Modifier.semantics { contentDescription = setSourceCd },
         ) { Text(stringResource(R.string.set_where_it_comes_from)) }
         return
     }
+    val checkSourceCd = stringResource(R.string.plugins_source_check_cd, plugin.name)
+    val forgetSourceCd = stringResource(R.string.plugins_source_forget_cd, plugin.name)
     Text(
-        "Source: $upstream on PyPI. Newer versions are not tested with this app.",
+        stringResource(R.string.plugins_source_pypi, upstream),
         style = MaterialTheme.typography.bodySmall,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(
             onClick = source.onCheck,
             enabled = !source.working,
-            modifier = Modifier.semantics { contentDescription = "Check ${plugin.name} for a newer version" },
-        ) { Text(if (source.working) "Checking…" else "Check for a newer version") }
+            modifier = Modifier.semantics { contentDescription = checkSourceCd },
+        ) {
+            Text(
+                stringResource(if (source.working) R.string.plugins_checking else R.string.plugins_source_check),
+            )
+        }
         OutlinedButton(
             onClick = source.onForget,
-            modifier = Modifier.semantics { contentDescription = "Forget the source of ${plugin.name}" },
+            modifier = Modifier.semantics { contentDescription = forgetSourceCd },
         ) { Text(stringResource(R.string.forget_source)) }
     }
     source.found?.let { version ->
+        val replaceVersionCd = stringResource(R.string.plugins_source_replace_cd, plugin.name, version)
         Button(
             onClick = source.onReplace,
             enabled = !source.working,
-            modifier = Modifier.semantics { contentDescription = "Replace ${plugin.name} with version $version" },
-        ) { Text("Replace with $version") }
+            modifier = Modifier.semantics { contentDescription = replaceVersionCd },
+        ) { Text(stringResource(R.string.plugins_source_replace, version)) }
     }
 }
 
@@ -769,13 +818,23 @@ private fun PackageUpdates(packages: PackagesUi) {
         java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
             .format(java.util.Date(it))
     }
+    val checkUpdatesCd = stringResource(R.string.packages_check_updates_cd)
+    val updatesAvailCd = stringResource(R.string.packages_updates_available_cd)
+    val updateAllCd = stringResource(R.string.packages_update_all_cd)
+    val goBackAllCd = stringResource(R.string.packages_goback_all_cd)
     FolioBody {
         if (packages.canCheck && packages.installed.isNotEmpty()) {
             OutlinedButton(
                 onClick = packages.onCheck,
                 enabled = idle && !packages.checking,
-                modifier = Modifier.semantics { contentDescription = "Check the fetched packages for updates" },
-            ) { Text(if (packages.checking) "Checking…" else "Check for package updates") }
+                modifier = Modifier.semantics { contentDescription = checkUpdatesCd },
+            ) {
+                Text(
+                    stringResource(
+                        if (packages.checking) R.string.plugins_checking else R.string.packages_check_updates,
+                    ),
+                )
+            }
             Text(
                 last?.let { stringResource(R.string.last_checked, it) } ?: stringResource(R.string.not_checked_yet),
                 style = MaterialTheme.typography.bodySmall,
@@ -783,15 +842,19 @@ private fun PackageUpdates(packages: PackagesUi) {
             )
         }
         if (packages.updates.isNotEmpty()) {
+            val updateLines = packages.updates.map {
+                if (it.from == null) {
+                    stringResource(R.string.packages_update_new_dep, it.name, it.to)
+                } else {
+                    "${it.name} ${it.from} → ${it.to}"
+                }
+            }.joinToString("\n")
             Notice(
                 NoticeTone.ATTENTION,
-                modifier = Modifier.semantics { contentDescription = "Package updates available" },
+                modifier = Modifier.semantics { contentDescription = updatesAvailCd },
             ) {
                 Text(
-                    packages.updates.joinToString("\n") {
-                        if (it.from == null) "${it.name} ${it.to} (new, needed by the update)"
-                        else "${it.name} ${it.from} → ${it.to}"
-                    },
+                    updateLines,
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
@@ -822,7 +885,7 @@ private fun PackageUpdates(packages: PackagesUi) {
                 Button(
                     onClick = packages.onUpdate,
                     enabled = idle,
-                    modifier = Modifier.semantics { contentDescription = "Update the fetched packages" },
+                    modifier = Modifier.semantics { contentDescription = updateAllCd },
                 ) { Text(stringResource(R.string.update_packages)) }
                 OutlinedButton(onClick = packages.onDismissUpdates) { Text(stringResource(R.string.not_now)) }
             }
@@ -831,7 +894,7 @@ private fun PackageUpdates(packages: PackagesUi) {
             OutlinedButton(
                 onClick = packages.onGoBack,
                 enabled = idle,
-                modifier = Modifier.semantics { contentDescription = "Go back to the earlier packages" },
+                modifier = Modifier.semantics { contentDescription = goBackAllCd },
             ) { Text(stringResource(R.string.go_back_to_the_earlier_packages)) }
         }
     }
@@ -847,13 +910,18 @@ private fun CheckForUpdates(catalogue: io.github.pintofi.beanbook.app.plugins.Ca
         java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
             .format(java.util.Date(it))
     }
+    val checkPluginsCd = stringResource(R.string.plugins_check_updates_cd)
     FolioBody {
         OutlinedButton(
             onClick = catalogue.onCheck,
             enabled = !catalogue.checking &&
                 catalogue.status is io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Idle,
-            modifier = Modifier.semantics { contentDescription = "Check installed plugins for updates" },
-        ) { Text(if (catalogue.checking) "Checking…" else "Check for updates") }
+            modifier = Modifier.semantics { contentDescription = checkPluginsCd },
+        ) {
+            Text(
+                stringResource(if (catalogue.checking) R.string.plugins_checking else R.string.plugins_check_updates),
+            )
+        }
         Text(
             last?.let { stringResource(R.string.last_checked, it) } ?: stringResource(R.string.not_checked_yet),
             style = MaterialTheme.typography.bodySmall,
@@ -893,6 +961,9 @@ private fun AutomaticChecks() {
             },
         )
     }
+    val intervalCds = names.mapValues { (_, label) ->
+        stringResource(R.string.plugins_check_interval_cd, label.lowercase())
+    }
     FolioBody {
         Text(stringResource(R.string.update_check_interval), style = MaterialTheme.typography.titleSmall)
         ConnectedChoiceRow(
@@ -909,7 +980,7 @@ private fun AutomaticChecks() {
                 }
             },
             label = { names.getValue(it) },
-            describe = { "Check for updates ${names.getValue(it).lowercase()}" },
+            describe = { intervalCds.getValue(it) },
             maxLines = 1,
             modifier = Modifier.fillMaxWidth(),
         )

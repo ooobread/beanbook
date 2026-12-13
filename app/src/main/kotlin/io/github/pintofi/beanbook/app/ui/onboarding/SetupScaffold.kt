@@ -24,11 +24,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 
@@ -57,6 +59,8 @@ internal fun SetupPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(onBack = onBack)
+    val backCd = stringResource(R.string.onboarding_back_cd)
+    val stepLabel = stringResource(R.string.onboarding_step_of, step, SETUP_STEPS)
     Column(modifier = modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, end = 8.dp),
@@ -64,11 +68,11 @@ internal fun SetupPage(
         ) {
             IconButton(
                 onClick = onBack,
-                modifier = Modifier.semantics { contentDescription = "Back" },
+                modifier = Modifier.semantics { contentDescription = backCd },
             ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    "Step $step of $SETUP_STEPS",
+                    stepLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -114,11 +118,12 @@ internal fun SetupPage(
 internal fun StepRules(step: Int) {
     val done = MaterialTheme.colorScheme.primary
     val todo = MaterialTheme.colorScheme.outlineVariant
+    val stepLabel = stringResource(R.string.onboarding_step_of, step, SETUP_STEPS)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Measure.gutter)
-            .semantics { stateDescription = "Step $step of $SETUP_STEPS" },
+            .semantics { stateDescription = stepLabel },
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         repeat(2) {

@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 private fun MainActivity.createLedger(app: BeancountApplication, draft: SetupDraft) {
     val setup = app.newLedgerSetup
     lifecycleScope.launch {
-        setup.creating(Creation.Working("Writing the files and having Beancount read them"))
+        setup.creating(Creation.Working(getString(R.string.setup_working_writing)))
         val blueprint = draft.toBlueprint(LocalDate.now(), NewLedgerSetup.commodityNames(draft.currencies))
         app.projectsState.createFromBlueprint(blueprint)
             .onSuccess { id ->
@@ -27,10 +27,10 @@ private fun MainActivity.createLedger(app: BeancountApplication, draft: SetupDra
                     app.mirror.setFolder(folder)
                     app.mirror.setEnabled(true)
                 }
-                setup.finished(id, NewLedgerSetup.summary(blueprint))
+                setup.finished(id, NewLedgerSetup.localizedSummary(this@createLedger, blueprint))
                 readFacts(app, id)
             }
-            .onFailure { setup.creating(Creation.Failed(failureWords(it))) }
+            .onFailure { setup.creating(Creation.Failed(failureWords(this@createLedger, it))) }
     }
 }
 
@@ -81,7 +81,7 @@ internal fun MainActivity.afterImport(app: BeancountApplication, id: String) {
     val setup = app.newLedgerSetup
     val title = app.projectsState.projects.value.firstOrNull { it.id == id }?.title ?: id
     setup.go(SetupStep.FINISH)
-    val summary = "Imported $title. Nothing in the files was changed, and your originals are untouched."
+    val summary = getString(R.string.setup_imported_summary, title)
     setup.finished(id, summary, imported = true)
     readFacts(app, id)
 }
@@ -115,7 +115,7 @@ internal fun remoteNote(
     status: io.github.pintofi.beanbook.core.engine.EngineStatus,
     message: String?,
 ): String? = if (status is io.github.pintofi.beanbook.core.engine.EngineStatus.Serving) {
-    "Connected to ${app.remoteState.savedAddress}."
+    app.getString(R.string.setup_remote_connected, app.remoteState.savedAddress.orEmpty())
 } else {
     message
 }
@@ -126,9 +126,9 @@ internal fun MainActivity.noteNotificationAnswer(granted: Boolean) {
 }
 
 /** What the Finish page says when creating failed: Beancount's complaint in words, or the plain reason. */
-private fun failureWords(failure: Throwable): String = when (failure) {
-    is io.github.pintofi.beanbook.core.data.BlueprintRejected -> SetupFailure.explain(failure.errors)
-    else -> failure.message ?: "The ledger could not be created."
+private fun failureWords(context: android.content.Context, failure: Throwable): String = when (failure) {
+    is io.github.pintofi.beanbook.core.data.BlueprintRejected -> SetupFailure.explain(context, failure.errors)
+    else -> failure.message ?: context.getString(R.string.setup_create_failed_fallback)
 }
 
 /**

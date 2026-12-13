@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.app.backup
 
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.localized
 import io.github.pintofi.beanbook.app.plainReason
 import android.content.ContentResolver
 import android.net.Uri
@@ -53,7 +55,8 @@ class BackupController(
     /** Catalogue plugins the last restore listed, until the person installs them or leaves. */
     @Volatile private var reinstall: List<String> = emptyList()
 
-    private val stateDir = ContextHolder.require().filesDir.resolve("state")
+    private val context get() = ContextHolder.require()
+    private val stateDir = context.filesDir.resolve("state")
     private val appData = AppDataSource(workspace, stateDir)
     private val appDataRestorer = AppDataRestorer(workspace, stateDir)
     private val archives = BackupArchive(workspace)
@@ -87,7 +90,7 @@ class BackupController(
                 {
                     val ids = reinstall
                     reinstall = emptyList()
-                    _message.value = "Installing the catalogue plugins. Progress is on the Plugins screen."
+                    _message.value = context.getString(R.string.backup_installing_catalogue)
                     install(ids)
                 }
             },
@@ -126,8 +129,9 @@ class BackupController(
         val ownPassphrase = passphrase?.copyOf()
 
         scope.launch {
-            _message.value =
-                if (passphrase == null) "Backing up…" else "Encrypting and backing up…"
+            _message.value = context.getString(
+                if (passphrase == null) R.string.backup_in_progress else R.string.backup_encrypting_in_progress,
+            )
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val title = registry.summarise(projectId).title
@@ -144,7 +148,7 @@ class BackupController(
                             appData = appDataKeys?.let { appData.payloads(projectId, it) }.orEmpty(),
                             leaveOutPlugins = appDataKeys?.let { appData.pluginsLeftOut(projectId, it) }.orEmpty(),
                         )
-                    } ?: error("Android would not let Beanbook write there")
+                    } ?: error(context.getString(R.string.backup_write_denied))
                 }
             }
             ownPassphrase?.fill('\u0000')
@@ -157,12 +161,8 @@ class BackupController(
                     // said plainly when it does not.
                     val removed = runCatching { DocumentsContract.deleteDocument(resolver, uri) }
                         .getOrDefault(false)
-                    "Backup failed: ${failure.plainReason()}. " +
-                        if (removed) {
-                            "The unfinished file was removed."
-                        } else {
-                            "The file you chose may hold a partial copy; do not rely on it."
-                        }
+                    val resId = if (removed) R.string.backup_failed_removed else R.string.backup_failed_partial
+                    context.getString(resId, failure.plainReason(context))
                 },
             )
         }
@@ -174,9 +174,20 @@ class BackupController(
             manifest.totalBytes >= 1_000 -> "${manifest.totalBytes / 1000} KB"
             else -> "${manifest.totalBytes} B"
         }
-        val sealed = if (manifest.encryption is ArchiveEncryption.None) "" else ", encrypted"
-        val extra = manifest.appData.size.takeIf { it > 0 }?.let { " and $it app-data file(s)" }.orEmpty()
-        return "Backed up ${manifest.files.size} file(s)$extra, $size$sealed."
+        val files = context.resources.getQuantityString(
+            R.plurals.backup_done_files,
+            manifest.files.size,
+            manifest.files.size,
+        )
+        val extra = manifest.appData.size.takeIf { it > 0 }?.let {
+            context.resources.getQuantityString(R.plurals.backup_done_app_data, it, it)
+        }.orEmpty()
+        val sealed = if (manifest.encryption is ArchiveEncryption.None) {
+            ""
+        } else {
+            context.getString(R.string.backup_done_encrypted)
+        }
+        return context.getString(R.string.backup_done_summary, files, extra, size, sealed)
     }
 
     /**
@@ -193,15 +204,15 @@ class BackupController(
     ) {
         val ownStagePassphrase = passphrase?.copyOf()
         scope.launch {
-            _message.value = "Checking the backup…"
+            _message.value = context.getString(R.string.backup_checking)
             val staged = withContext(Dispatchers.IO) {
                 runCatching {
                     // Copied into the cache first: verification reads the archive several
                     // times, and a content:// stream is not reliably seekable.
-                    val local = File(ContextHolder.require().cacheDir, "restore.bcaz")
+                    val local = File(context.cacheDir, "restore.bcaz")
                     resolver.openInputStream(uri)?.use { input ->
                         local.outputStream().use { output -> input.copyTo(output) }
-                    } ?: error("Android would not let Beanbook open that file")
+                    } ?: error(context.getString(R.string.backup_open_denied))
                     pendingArchive = local
                     restores.stage(projectId, local, ownStagePassphrase, derivation)
                 }
@@ -213,7 +224,7 @@ class BackupController(
                         is RestoreStaged.Ready -> {
                             _pendingRestore.value = outcome
                             _passphraseNeeded.value = false
-                            _message.value = outcome.diff.describe()
+                            _message.value = outcome.diff.localized(context)
                             dropArchiveCopy()
                         }
                         is RestoreStaged.Refused -> {
@@ -224,7 +235,7 @@ class BackupController(
                                     it is ArchiveProblem.PassphraseNeeded ||
                                         it is ArchiveProblem.WrongPassphrase
                                 }
-                            _message.value = outcome.problems.first().describe()
+                            _message.value = outcome.problems.first().localized(context)
                         }
                     }
                 },
@@ -233,7 +244,7 @@ class BackupController(
                     dropArchiveCopy()
                     _message.value = ArchiveProblem
                         .Unreadable(it.message ?: it.javaClass.simpleName)
-                        .describe()
+                        .localized(context)
                 },
             )
         }
@@ -244,7 +255,7 @@ class BackupController(
         val archive = pendingArchive ?: return
         val ownPassphrase = passphrase.copyOf()
         scope.launch {
-            _message.value = "Opening the backup…"
+            _message.value = context.getString(R.string.backup_opening)
             val staged = withContext(Dispatchers.IO) {
                 runCatching { restores.stage(projectId, archive, ownPassphrase, derivation) }
             }
@@ -255,16 +266,18 @@ class BackupController(
                         is RestoreStaged.Ready -> {
                             _pendingRestore.value = outcome
                             _passphraseNeeded.value = false
-                            _message.value = outcome.diff.describe()
+                            _message.value = outcome.diff.localized(context)
                             dropArchiveCopy()
                         }
                         is RestoreStaged.Refused -> {
                             _passphraseNeeded.value = true
-                            _message.value = outcome.problems.first().describe()
+                            _message.value = outcome.problems.first().localized(context)
                         }
                     }
                 },
-                onFailure = { _message.value = "Could not open that backup: ${it.plainReason()}" },
+                onFailure = {
+                    _message.value = context.getString(R.string.backup_open_failed, it.plainReason(context))
+                },
             )
         }
     }
@@ -282,7 +295,7 @@ class BackupController(
         // long copy would start a second restore over the first.
         val left = staged.appDataStaging != null && appDataKeys.isEmpty()
         _pendingRestore.value = null
-        _message.value = "Restoring…"
+        _message.value = context.getString(R.string.backup_restoring)
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching { restores.activate(projectId, staged.staging, manifest = staged.manifest) }
@@ -303,15 +316,17 @@ class BackupController(
             if (applied?.getOrNull()?.needsRestart == true) reloadPreferences()
             _message.value = result.fold(
                 onSuccess = { kept ->
-                    "Restored. Your previous ledger is kept as ${kept.name} until you remove it." +
-                        (restores.lastHeld.describe()?.let { " $it" } ?: "") +
-                        (applied?.fold(
-                            onSuccess = { it.describe()?.let { text -> " $text" } },
-                            onFailure = { " The app data could not be brought back: ${it.plainReason()}." },
-                        ) ?: "") +
-                        (if (left) " Its app data was left out." else "")
+                    val heldNote = restores.lastHeld.localized(context)?.let { " $it" }.orEmpty()
+                    val appDataNote = applied?.fold(
+                        onSuccess = { it.localized(context)?.let { text -> " $text" } },
+                        onFailure = {
+                            " " + context.getString(R.string.backup_app_data_restore_failed, it.plainReason(context))
+                        },
+                    ).orEmpty()
+                    val leftNote = if (left) " " + context.getString(R.string.backup_app_data_left_out) else ""
+                    context.getString(R.string.backup_restored_kept, kept.name) + heldNote + appDataNote + leftNote
                 },
-                onFailure = { "Restore failed: ${it.plainReason()}. Your ledger is unchanged." },
+                onFailure = { context.getString(R.string.backup_restore_failed, it.plainReason(context)) },
             )
             if (result.isSuccess) onRestored()
         }
@@ -335,7 +350,7 @@ class BackupController(
         scope.launch {
             withContext(Dispatchers.IO) { restores.discardStaging(projectId) }
             _pendingRestore.value = null
-            _message.value = "Restore cancelled. Nothing was changed."
+            _message.value = context.getString(R.string.backup_restore_cancelled)
         }
     }
 

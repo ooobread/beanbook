@@ -102,7 +102,12 @@ internal fun MainActivity.entryFilesSettings(
                         io.github.pintofi.beanbook.core.data.EntryFileDefaults(app.workspace).set(projectId, kind, path)
                     }
                 }
-                if (saved.isFailure) saveMessage = "Could not save that choice: ${saved.exceptionOrNull()?.message}."
+                if (saved.isFailure) {
+                    saveMessage = getString(
+                        R.string.entry_files_save_choice_err,
+                        saved.exceptionOrNull()?.plainReason(this@entryFilesSettings).orEmpty(),
+                    )
+                }
                 entryDefaultsVersion += 1
             }
         },
@@ -145,13 +150,13 @@ internal fun MainActivity.chosenFile(
     if (read.any { runCatching { File(it).canonicalPath == target.canonicalPath }.getOrDefault(false) }) return target
     // A path that was not checked on the way in (an old choice, a bad one) is never written.
     if (NewLedgerFile.check(path, emptyList()) !is NewLedgerFile.Result.Ok) {
-        saveMessage = "Not saved: $path is not a place Beanbook can write to."
+        saveMessage = getString(R.string.entry_files_unwritable_path, path)
         return null
     }
     if (isIncluded(target, path, read, main.readText())) return target
     val creating = !target.isFile
     val line = "include \"$path\""
-    saveMessage = "Not saved yet: $path needs to be included in ${main.name} first."
+    saveMessage = getString(R.string.include_not_saved_yet, path, main.name)
     pendingLedgerEdit = MainActivity.LedgerEdit(
         file = main.name,
         line = line,
@@ -172,8 +177,9 @@ internal fun MainActivity.chosenFile(
                     null
                 }
                 val added = result is io.github.pintofi.beanbook.core.data.WriteResult.Committed
-                saveMessage = if (added) "Added the include line. Saving the entry now." else
-                    "The line could not be added, so nothing was saved."
+                saveMessage = getString(
+                    if (added) R.string.include_added_saving_entry else R.string.include_failed_not_saved,
+                )
                 app.ledgerState.load(main.absolutePath)
                 if (added) then()
             }

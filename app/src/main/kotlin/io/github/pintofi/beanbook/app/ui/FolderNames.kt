@@ -1,5 +1,9 @@
 package io.github.pintofi.beanbook.app.ui
 
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import io.github.pintofi.beanbook.app.R
 import java.net.URLDecoder
 
 /**
@@ -17,7 +21,40 @@ import java.net.URLDecoder
  * not recognised comes back decoded rather than raw, and an unparseable value comes back as it
  * was, so a folder is never shown as nothing.
  */
-fun humanFolder(uri: String): String {
+fun humanFolder(uri: String): String = formatFolder(
+    uri = uri,
+    documents = "Documents",
+    externalStorage = "SD card or USB storage",
+    phoneStorage = "This phone's storage",
+    downloads = "Downloads",
+)
+
+/** Localised folder display name for Android UI and status messages. */
+fun localizedFolder(context: Context, uri: String): String = formatFolder(
+    uri = uri,
+    documents = context.getString(R.string.folder_documents),
+    externalStorage = context.getString(R.string.folder_external_storage),
+    phoneStorage = context.getString(R.string.folder_phone_storage),
+    downloads = context.getString(R.string.folder_downloads),
+)
+
+/** Composable wrapper for [localizedFolder]. */
+@Composable
+fun localizedFolder(uri: String): String = formatFolder(
+    uri = uri,
+    documents = stringResource(R.string.folder_documents),
+    externalStorage = stringResource(R.string.folder_external_storage),
+    phoneStorage = stringResource(R.string.folder_phone_storage),
+    downloads = stringResource(R.string.folder_downloads),
+)
+
+private fun formatFolder(
+    uri: String,
+    documents: String,
+    externalStorage: String,
+    phoneStorage: String,
+    downloads: String,
+): String {
     val authority = uri.substringAfter("content://", "").substringBefore('/')
     val treeId = uri.substringAfter("/tree/", "").substringBefore('/')
     if (authority.isEmpty() || treeId.isEmpty()) return uri
@@ -28,18 +65,18 @@ fun humanFolder(uri: String): String {
             val path = decoded.substringAfter(':').trim('/')
             val place = when {
                 volume == "primary" -> null
-                volume.equals("home", ignoreCase = true) -> "Documents"
+                volume.equals("home", ignoreCase = true) -> documents
                 volume.isEmpty() -> null
-                else -> "SD card or USB storage"
+                else -> externalStorage
             }
             when {
-                place == null && path.isEmpty() -> "This phone's storage"
+                place == null && path.isEmpty() -> phoneStorage
                 place == null -> path
                 path.isEmpty() -> place
                 else -> "$place · $path"
             }
         }
-        DOWNLOADS -> "Downloads"
+        DOWNLOADS -> downloads
         else -> {
             val app = KNOWN_PROVIDERS[authority]
             val tail = decoded.substringAfterLast(':').substringAfterLast('/').ifBlank { null }

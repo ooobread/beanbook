@@ -67,11 +67,12 @@ fun DateField(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    label: String = "Date",
+    label: String = stringResource(R.string.field_date_label),
     today: LocalDate = LocalDate.now(),
     imeAction: ImeAction = ImeAction.Default,
 ) {
     var picking by remember { mutableStateOf(false) }
+    val pickCalendarCd = stringResource(R.string.field_pick_calendar_cd, label)
 
     OutlinedTextField(
         value = value,
@@ -82,7 +83,7 @@ fun DateField(
         trailingIcon = {
             IconButton(
                 onClick = { picking = true },
-                modifier = Modifier.semantics { contentDescription = "Pick $label from a calendar" },
+                modifier = Modifier.semantics { contentDescription = pickCalendarCd },
             ) { Icon(Icons.Filled.DateRange, contentDescription = null) }
         },
         shape = io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.control,
@@ -297,6 +298,7 @@ fun SuggestingField(
                         .verticalScroll(rememberScrollState()),
                 ) {
                     shown.forEach { suggestion ->
+                        val useSuggestionCd = stringResource(R.string.field_use_suggestion_cd, suggestion)
                         Text(
                             suggestion,
                             style = MaterialTheme.typography.bodyLarge,
@@ -315,7 +317,7 @@ fun SuggestingField(
                                 }
                                 .heightIn(min = 48.dp)
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
-                                .semantics { contentDescription = "Use $suggestion" },
+                                .semantics { contentDescription = useSuggestionCd },
                         )
                     }
                 }
@@ -427,12 +429,13 @@ fun AmountField(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    label: String = "Amount",
+    label: String = stringResource(R.string.amount),
     placeholder: String? = null,
     imeAction: ImeAction = ImeAction.Default,
 ) {
     var selection by remember { mutableStateOf(TextRange(value.length)) }
     val field = TextFieldValue(value, selection.coerceIn(0, value.length))
+    val switchSignCd = stringResource(R.string.field_switch_sign_cd, label)
     OutlinedTextField(
         value = field,
         onValueChange = {
@@ -451,7 +454,7 @@ fun AmountField(
                     onValueChange(toggled.text)
                 },
                 modifier = Modifier.semantics {
-                    contentDescription = "Switch the $label between positive and negative"
+                    contentDescription = switchSignCd
                 },
             ) { Text("\u00B1", style = MaterialTheme.typography.titleMedium) }
         },

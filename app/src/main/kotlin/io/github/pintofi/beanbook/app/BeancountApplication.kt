@@ -118,14 +118,14 @@ class BeancountApplication : Application() {
     val drafts: DraftStore by lazy { DraftStore(workspace) }
 
     val editorController: EditorController by lazy {
-        EditorController(workspace, writer, drafts, appScope) { id, result ->
-            undo.offerFor(id, result, "saved the file")
+        EditorController(workspace, writer, drafts, appScope, context = this) { id, result ->
+            undo.offerFor(id, result, getString(R.string.undo_saved_file))
         }
     }
 
     /** Offers to take back the last save, delete or file edit. */
     val undo: io.github.pintofi.beanbook.app.undo.UndoController by lazy {
-        io.github.pintofi.beanbook.app.undo.UndoController(writer, workScope)
+        io.github.pintofi.beanbook.app.undo.UndoController(writer, workScope, context = this)
     }
 
     /** Importing a ledger from the file the person selects, and the files it links to. */
@@ -136,11 +136,14 @@ class BeancountApplication : Application() {
     /** A change undone for adding errors, held until the person chooses Save anyway or Don't save. */
     val heldWrites: io.github.pintofi.beanbook.app.undo.HeldWriteController by lazy {
         io.github.pintofi.beanbook.app.undo.HeldWriteController(
-            writer, io.github.pintofi.beanbook.core.data.HeldWrites(workspace), workScope,
+            writer,
+            io.github.pintofi.beanbook.core.data.HeldWrites(workspace),
+            workScope,
+            context = this,
         ).also { controller ->
             // A change made after the app was stopped has no screen waiting for it: read the ledger again.
             controller.afterRestored = { projectId, committed ->
-                undo.offerFor(projectId, committed, "saved the change with errors")
+                undo.offerFor(projectId, committed, getString(R.string.undo_saved_change_errors))
                 workScope.launch {
                     ledgerState.load(workspace.mainFile(projectId).absolutePath)
                     mirror.syncAfterCommit(projectId)
@@ -281,7 +284,7 @@ class BeancountApplication : Application() {
 
     /** Remote mode: a self-hosted Fava, its credentials, and the connection. */
     val remoteState: RemoteState by lazy {
-        RemoteState(filesDir.resolve("state"), appScope)
+        RemoteState(filesDir.resolve("state"), appScope, context = this)
     }
 
     /**

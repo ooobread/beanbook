@@ -1,7 +1,8 @@
 package io.github.pintofi.beanbook.app.ui
 
 import io.github.pintofi.beanbook.app.R
-
+import io.github.pintofi.beanbook.app.localizedRemoteMessage
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.layout.Arrangement
@@ -46,11 +47,10 @@ import androidx.compose.material.icons.outlined.LinkOff
  */
 @Composable
 private fun CleartextWarning(hasPassword: Boolean) {
+    val warningCd = stringResource(R.string.remote_http_warning_cd)
     Notice(
         NoticeTone.PROBLEM,
-        modifier = Modifier.semantics {
-            contentDescription = "Warning about an unencrypted address"
-        },
+        modifier = Modifier.semantics { contentDescription = warningCd },
     ) {
         run {
             Text(stringResource(R.string.this_address_is_not_encrypted), style = MaterialTheme.typography.titleSmall)
@@ -118,6 +118,12 @@ fun RemoteScreen(
         RemoteAddress.parse(address).getOrNull()?.isCleartext == true
     }
 
+    val retryCd = stringResource(R.string.remote_retry_cd)
+    val addressCd = stringResource(R.string.remote_server_address_cd)
+    val usernameCd = stringResource(R.string.username)
+    val passwordCd = stringResource(R.string.password)
+    val connectCd = stringResource(R.string.remote_connect_cd)
+
     Column(modifier = modifier.verticalScroll(rememberScrollState())) {
     FolioPage(modifier = Modifier.readableMeasureCentred()) {
         Text(
@@ -130,7 +136,10 @@ fun RemoteScreen(
         // Where the connection stands, first: the answer people open the page for.
         when (status) {
             is EngineStatus.Starting ->
-                StatusLine("Connecting…", modifier = Modifier.padding(horizontal = Measure.indent))
+                StatusLine(
+                    stringResource(R.string.remote_connecting),
+                    modifier = Modifier.padding(horizontal = Measure.indent),
+                )
             is EngineStatus.Serving ->
                 Notice(NoticeTone.QUIET) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -140,19 +149,22 @@ fun RemoteScreen(
                             modifier = Modifier.padding(end = Measure.snug),
                         )
                         Text(
-                            capabilities?.describe() ?: "Connected.",
+                            capabilities?.localized() ?: stringResource(R.string.remote_connected_plain),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                     Text(
-                        "Reports come from this server; the Reports tab shows it.",
+                        stringResource(R.string.remote_reports_from_server),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             is EngineStatus.Failed ->
                 Notice(NoticeTone.PROBLEM) {
-                    Text(status.message, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        status.localizedRemoteMessage(LocalContext.current),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
             EngineStatus.Stopped -> Unit
         }
@@ -177,9 +189,7 @@ fun RemoteScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = onRetryPending,
-                            modifier = Modifier.semantics {
-                                contentDescription = "Retry the entry that did not get through"
-                            },
+                            modifier = Modifier.semantics { contentDescription = retryCd },
                         ) { Text(stringResource(R.string.try_again)) }
                         OutlinedButton(onClick = onDiscardPending) { Text(stringResource(R.string.discard_it)) }
                     }
@@ -187,7 +197,7 @@ fun RemoteScreen(
             }
         }
 
-        FolioHeading("Server")
+        FolioHeading(stringResource(R.string.remote_server_heading))
         FolioGroup {
             item {
                 FolioBody {
@@ -199,7 +209,7 @@ fun RemoteScreen(
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .semantics { contentDescription = "Server address" },
+                            .semantics { contentDescription = addressCd },
                     )
                     if (cleartext) {
                         CleartextWarning(hasPassword = secret.isNotEmpty())
@@ -209,7 +219,7 @@ fun RemoteScreen(
         }
         FolioNote(stringResource(R.string.remote_https_note))
 
-        FolioHeading("Login, if your server has one")
+        FolioHeading(stringResource(R.string.remote_login_heading))
         FolioGroup {
             item {
                 FolioBody {
@@ -220,7 +230,7 @@ fun RemoteScreen(
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .semantics { contentDescription = "Username" },
+                            .semantics { contentDescription = usernameCd },
                     )
                     PasswordField(
                         value = secret,
@@ -228,7 +238,7 @@ fun RemoteScreen(
                         label = stringResource(R.string.password_optional),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .semantics { contentDescription = "Password" },
+                            .semantics { contentDescription = passwordCd },
                     )
                 }
             }
@@ -245,15 +255,21 @@ fun RemoteScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
-                .semantics { contentDescription = "Connect to the server" },
-        ) { Text(if (status is EngineStatus.Serving) "Reconnect" else "Connect") }
+                .semantics { contentDescription = connectCd },
+        ) {
+            Text(
+                stringResource(
+                    if (status is EngineStatus.Serving) R.string.remote_reconnect else R.string.remote_connect,
+                ),
+            )
+        }
 
         if (savedAddress != null) {
             FolioGroup {
                 item {
                     FolioRow(
                         title = stringResource(R.string.disconnect),
-                        detail = "Go back to the ledger on this device. The server is remembered.",
+                        detail = stringResource(R.string.remote_disconnect_detail),
                         icon = Icons.Outlined.LinkOff,
                         onClick = onDisconnect,
                     )
@@ -261,11 +277,11 @@ fun RemoteScreen(
                 item {
                     FolioRow(
                         title = stringResource(R.string.forget_this_server),
-                        detail = "Removes its address and password from this device.",
+                        detail = stringResource(R.string.remote_forget_detail),
                         icon = Icons.Outlined.Delete,
                         tone = FolioTone.PROBLEM,
                         onClick = onForget,
-                        describe = "Forget this server and its password",
+                        describe = stringResource(R.string.remote_forget_cd),
                     )
                 }
             }
@@ -273,3 +289,11 @@ fun RemoteScreen(
     }
     }
 }
+
+@Composable
+private fun ServerCapabilities.localized(): String = buildList {
+    add(stringResource(R.string.remote_connected_to, slug))
+    favaVersion?.let { add(stringResource(R.string.remote_version_fava, it)) }
+    beancountVersion?.let { add(stringResource(R.string.remote_version_beancount, it)) }
+    if (favaVersion == null) add(stringResource(R.string.remote_version_unknown))
+}.joinToString(" · ")

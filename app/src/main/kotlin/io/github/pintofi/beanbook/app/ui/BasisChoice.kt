@@ -8,6 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.labelRes
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.core.domain.Valuation
 
@@ -24,17 +27,21 @@ import io.github.pintofi.beanbook.core.domain.Valuation
 @Composable
 internal fun BasisChoice(
     modifier: Modifier = Modifier,
-    describe: (Valuation) -> String = { "Show figures ${it.label}" },
+    describe: ((Valuation) -> String)? = null,
 ) {
     val context = LocalContext.current
     val store = remember(context) { ValuationPreference(context) }
     val basis by store.flow.collectAsState()
+    val labels = Valuation.entries.associateWith { stringResource(it.labelRes()) }
+    val defaultDescribe: (Valuation) -> String = {
+        context.getString(R.string.basis_show_cd, labels.getValue(it))
+    }
     ConnectedChoiceRow(
         options = Valuation.entries,
         selected = basis,
         onSelect = { store.write(it) },
-        label = { it.label },
-        describe = describe,
+        label = { labels.getValue(it) },
+        describe = describe ?: defaultDescribe,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Measure.gutter)

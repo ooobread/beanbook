@@ -176,6 +176,18 @@ fun describeFlag(flag: String?): String = when (markForFlag(flag)) {
     else -> "Cleared"
 }
 
+/** Localised fallback for an entry with no payee and no narration. */
+@Composable
+fun noDescriptionText(): String = stringResource(R.string.ledger_no_description)
+
+/** Localised wording for an entry's flag. */
+@Composable
+fun localizedFlag(flag: String?): String = when (markForFlag(flag)) {
+    LedgerMark.PENDING -> stringResource(R.string.ledger_flag_pending)
+    LedgerMark.FLAGGED -> stringResource(R.string.flag_other_value_cd, flag.orEmpty())
+    else -> stringResource(R.string.ledger_flag_cleared)
+}
+
 @Composable
 fun StampMark(
     mark: LedgerMark,
@@ -193,10 +205,14 @@ fun StampMark(
         LedgerMark.ATTENTION -> MaterialTheme.colorScheme.error
     }
     val described = when (mark) {
-        LedgerMark.CLEARED -> "Cleared"
-        LedgerMark.PENDING -> "Pending"
-        LedgerMark.FLAGGED -> if (flag.isNullOrBlank()) "Other flag" else "Other flag $flag"
-        LedgerMark.ATTENTION -> "Needs attention"
+        LedgerMark.CLEARED -> stringResource(R.string.ledger_flag_cleared)
+        LedgerMark.PENDING -> stringResource(R.string.ledger_flag_pending)
+        LedgerMark.FLAGGED -> if (flag.isNullOrBlank()) {
+            stringResource(R.string.other_flag)
+        } else {
+            stringResource(R.string.flag_other_value_cd, flag)
+        }
+        LedgerMark.ATTENTION -> stringResource(R.string.home_attention_title)
     }
     Canvas(
         modifier = modifier

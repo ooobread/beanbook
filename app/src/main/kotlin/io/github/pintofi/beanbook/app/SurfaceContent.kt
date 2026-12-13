@@ -245,11 +245,13 @@ internal fun SurfaceContent(
                     } else androidx.compose.foundation.layout.Column {
                         // One or the other, never both: a connected choice rather than chips,
                         // matching the flag and valuation selectors elsewhere.
+                        val txLabel = stringResource(R.string.entry_mode_transaction)
+                        val otherDirLabel = stringResource(R.string.entry_mode_other_directives)
                         io.github.pintofi.beanbook.app.ui.ConnectedChoiceRow(
                             options = listOf(false, true),
                             selected = otherDirectives,
                             onSelect = { otherDirectives = it },
-                            label = { if (it) "Other directives" else "Transaction" },
+                            label = { if (it) otherDirLabel else txLabel },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 4.dp),

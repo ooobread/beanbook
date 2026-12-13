@@ -5,7 +5,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import io.github.pintofi.beanbook.core.domain.LedgerSnapshot
+import io.github.pintofi.beanbook.core.domain.Valuation
 import io.github.pintofi.beanbook.core.engine.EngineStatus
+
+/** Localised valuation label resource, keeping [Valuation.label] untouched for core-domain tests. */
+@StringRes
+internal fun Valuation.labelRes(): Int = when (this) {
+    Valuation.UNITS -> R.string.units
+    Valuation.COST -> R.string.at_cost
+    Valuation.VALUE -> R.string.market_value_w
+}
+
+/** Localised edition name resource. */
+@StringRes
+internal fun editionNameRes(name: String): Int =
+    if (name == "Expert") R.string.edition_expert_name else R.string.edition_play_name
 
 /** Localised label resource for each top-level destination, keeping [Surface.label] untouched. */
 @StringRes

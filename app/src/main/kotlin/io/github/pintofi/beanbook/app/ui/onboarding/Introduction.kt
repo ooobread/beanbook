@@ -95,10 +95,11 @@ internal fun IntroductionPage(
                 .padding(horizontal = 24.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            val backCd = stringResource(R.string.onboarding_back_cd)
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(
                     onClick = onBack,
-                    modifier = Modifier.semantics { contentDescription = "Back" },
+                    modifier = Modifier.semantics { contentDescription = backCd },
                 ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
                 Spacer(Modifier.weight(1f))
                 if (skipLabel != null) {
@@ -122,9 +123,21 @@ internal fun IntroductionPage(
 internal fun IntroductionView(onClose: () -> Unit, modifier: Modifier = Modifier) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     if (page == 0) {
-        IntroductionPage(IntroPage.BEANCOUNT, "Next", onPrimary = { page = 1 }, onBack = onClose, modifier = modifier)
+        IntroductionPage(
+            IntroPage.BEANCOUNT,
+            stringResource(R.string.onboarding_next),
+            onPrimary = { page = 1 },
+            onBack = onClose,
+            modifier = modifier,
+        )
     } else {
-        IntroductionPage(IntroPage.FAVA, "Done", onPrimary = onClose, onBack = { page = 0 }, modifier = modifier)
+        IntroductionPage(
+            IntroPage.FAVA,
+            stringResource(R.string.done),
+            onPrimary = onClose,
+            onBack = { page = 0 },
+            modifier = modifier,
+        )
     }
 }
 
@@ -141,19 +154,18 @@ private fun PageHeading(title: String, lead: String) {
 private fun BeancountContent() {
     PageHeading(
         title = stringResource(R.string.beancount),
-        lead = "Free, open-source accounting software that reads a ledger written as plain text.",
+        lead = stringResource(R.string.onboarding_intro_beancount_lead),
     )
     WelcomeExample()
     RuledColumn {
         Highlight(
-            "Every entry adds up to zero",
-            "In the example, 4.50 leaves Cash and lands under Food, so the two figures cancel. Beancount checks " +
-                "that every entry balances, which is how a typo shows up.",
+            stringResource(R.string.onboarding_intro_balance_title),
+            stringResource(R.string.onboarding_intro_balance_body),
         )
         LedgerHairline()
         Highlight(
-            "Five kinds of account",
-            "Every account starts with one of five names: Assets, Liabilities, Equity, Income and Expenses.",
+            stringResource(R.string.onboarding_intro_five_title),
+            stringResource(R.string.onboarding_intro_five_body),
         )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(Measure.gap),
@@ -172,21 +184,18 @@ private fun BeancountContent() {
         }
         LedgerHairline()
         Highlight(
-            "A ledger is a few text files",
-            "A new ledger here is five files, starting with the main one. Beancount reads them when the " +
-                "ledger loads, and the app shows any errors it finds.",
+            stringResource(R.string.onboarding_intro_files_title),
+            stringResource(R.string.onboarding_intro_files_body),
         )
         LedgerHairline()
         Highlight(
-            "The files are yours",
-            "They stay in the app's storage on this phone until you export a copy, keep a mirror in a folder " +
-                "you choose, or make a backup.",
+            stringResource(R.string.onboarding_intro_yours_title),
+            stringResource(R.string.onboarding_intro_yours_body),
         )
         LedgerHairline()
         Highlight(
-            "Beancount checks it",
-            "You can state what an account should hold on a date. If the ledger disagrees, Beancount reports an " +
-                "error and the app shows it.",
+            stringResource(R.string.onboarding_intro_checks_title),
+            stringResource(R.string.onboarding_intro_checks_body),
         )
     }
     ReadMore(stringResource(R.string.read_more_about_beancount), BEANCOUNT_URL)
@@ -196,31 +205,28 @@ private fun BeancountContent() {
 private fun FavaContent() {
     PageHeading(
         title = stringResource(R.string.fava),
-        lead = "The web interface made for Beancount. Beanbook runs it on this phone and shows it under " +
-            "Reports, with no internet needed.",
+        lead = stringResource(R.string.onboarding_intro_fava_lead),
     )
     IncomeStatementSketch()
     RuledColumn {
         Highlight(
-            "What Reports shows",
-            "The income statement, balance sheet, trial balance, holdings, commodities, a query page and any " +
-                "errors Beancount found.",
+            stringResource(R.string.onboarding_intro_reports_title),
+            stringResource(R.string.onboarding_intro_reports_body),
         )
         LedgerHairline()
         Highlight(
-            "Everyday screens are Beanbook's own",
-            "Home, Journal and Balances are for everyday use. Reports is where Fava's full pages are.",
+            stringResource(R.string.onboarding_intro_everyday_title),
+            stringResource(R.string.onboarding_intro_everyday_body),
         )
         LedgerHairline()
         Highlight(
-            "Your own server",
-            "If you run Fava on your own server, Beanbook can show that instead. Set it up under More, then Remote.",
+            stringResource(R.string.onboarding_intro_server_title),
+            stringResource(R.string.onboarding_intro_server_body),
         )
         LedgerHairline()
         Highlight(
-            "What you can ask it",
-            "The query page answers questions about your entries, such as what you spent by account, using " +
-                "Beancount's query language.",
+            stringResource(R.string.onboarding_intro_query_title),
+            stringResource(R.string.onboarding_intro_query_body),
         )
     }
     ReadMore(stringResource(R.string.read_more_about_fava), FAVA_URL)
@@ -243,17 +249,18 @@ private fun ReadMore(label: String, url: String) {
 @Composable
 private fun IncomeStatementSketch() {
     val mono = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
+    val sketchCd = stringResource(R.string.onboarding_sketch_cd)
+    val rows = listOf(
+        Triple(stringResource(R.string.onboarding_sketch_income), "2,000.00 USD", 1f),
+        Triple(stringResource(R.string.onboarding_sketch_expenses), "1,240.50 USD", 0.62f),
+    )
     Column(
         verticalArrangement = Arrangement.spacedBy(Measure.snug),
         modifier = Modifier
             .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                contentDescription = "An example income statement: income 2,000.00 USD, expenses 1,240.50 USD. " +
-                    "Not your figures."
-            },
+            .semantics(mergeDescendants = true) { contentDescription = sketchCd },
     ) {
         Text(stringResource(R.string.income_statement), style = MaterialTheme.typography.labelLarge)
-        val rows = listOf(Triple("Income", "2,000.00 USD", 1f), Triple("Expenses", "1,240.50 USD", 0.62f))
         rows.forEach { (name, amount, share) ->
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text(name, style = mono)
@@ -267,7 +274,7 @@ private fun IncomeStatementSketch() {
             )
         }
         Text(
-            "An illustration, not your figures.",
+            stringResource(R.string.onboarding_sketch_caption),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

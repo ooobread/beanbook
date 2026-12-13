@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.app.onboarding
 
+import android.content.Context
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.core.data.Json
 import io.github.pintofi.beanbook.core.domain.LedgerBlueprint
 import java.io.File
@@ -126,5 +128,19 @@ class NewLedgerSetup(private val file: File) {
                 append(if (blueprint.openingBalances.size == 1) "." else "s.")
             }
         }
+
+        /** Localised summary for the Finish page in Android UI. */
+        fun localizedSummary(context: Context, blueprint: LedgerBlueprint): String = buildList {
+            val accounts = blueprint.plannedAccounts().size
+            add(context.getString(R.string.setup_summary_base, accounts, blueprint.mainCurrency))
+            val others = blueprint.commodityCodes().filter { it != blueprint.mainCurrency }
+            if (others.isNotEmpty()) {
+                add(context.getString(R.string.setup_summary_other_currencies, others.joinToString(", ")))
+            }
+            if (blueprint.openingBalances.isNotEmpty()) {
+                val count = blueprint.openingBalances.size
+                add(context.resources.getQuantityString(R.plurals.setup_summary_openings, count, count))
+            }
+        }.joinToString(" ")
     }
 }

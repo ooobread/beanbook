@@ -287,6 +287,7 @@ internal class ActionScroll : NestedScrollConnection {
 @Composable
 internal fun AddEntryButton(onClick: () -> Unit) {
     val roomForWords = LocalDensity.current.fontScale <= 1.3f
+    val addEntryDesc = stringResource(R.string.add_entry_cd)
     ExtendedFloatingActionButton(
         onClick = onClick,
         expanded = roomForWords,
@@ -296,7 +297,7 @@ internal fun AddEntryButton(onClick: () -> Unit) {
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         // The description is on the button because the label is not always shown; without it
         // the round form is an unnamed button to a screen reader.
-        modifier = Modifier.semantics { contentDescription = "Add an entry" },
+        modifier = Modifier.semantics { contentDescription = addEntryDesc },
     )
 }
 

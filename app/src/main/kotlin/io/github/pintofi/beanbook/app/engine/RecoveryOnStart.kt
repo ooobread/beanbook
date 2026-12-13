@@ -1,6 +1,8 @@
 package io.github.pintofi.beanbook.app.engine
 
+import android.content.Context
 import android.util.Log
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.core.data.ProjectWriter
 
 /**
@@ -24,6 +26,13 @@ class RecoveryOnStart(private val writer: ProjectWriter) {
                 "back as it was before."
             else -> "$recovered saves were interrupted last time: $rolledForward finished and kept, " +
                 "$rolledBack put back as they were before."
+        }
+
+        fun describe(context: Context): String = when {
+            isClean -> context.getString(R.string.recovery_clean)
+            rolledBack == 0 -> context.getString(R.string.recovery_rolled_forward)
+            rolledForward == 0 -> context.getString(R.string.recovery_rolled_back)
+            else -> context.getString(R.string.recovery_mixed, recovered, rolledForward, rolledBack)
         }
     }
 

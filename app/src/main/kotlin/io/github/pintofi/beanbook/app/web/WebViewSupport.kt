@@ -9,8 +9,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.ui.theme.BeanbookShape
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 
@@ -58,14 +60,12 @@ internal fun OldWebViewNotice(
     ) {
         Column(Modifier.padding(Measure.indent)) {
             Text(
-                "This phone's WebView is out of date",
+                stringResource(R.string.webview_old_title),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.semantics { heading() },
             )
             Text(
-                "Reports are Fava's own pages, and they need a newer Android System WebView than this " +
-                    "phone has (Chrome $major). They may stay blank until you update it, in your app " +
-                    "store or in the system settings. Your ledger and the rest of the app are not affected.",
+                stringResource(R.string.webview_old_body, major ?: 0),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = Measure.tight),
             )

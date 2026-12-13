@@ -63,7 +63,11 @@ fun FormSaveBar(
             ) {
                 FormProblems(problems, problemActions)
                 val haptics = rememberOutcomeHaptics()
-                LaunchedEffect(message) { if (message?.startsWith("Not saved") == true) haptics.reject() }
+                LaunchedEffect(message) {
+                    if (message != null && (message.startsWith("Not saved") || message.startsWith("未保存"))) {
+                        haptics.reject()
+                    }
+                }
                 LedgerReveal(
                     visible = message != null && problems.isEmpty(),
                     label = stringResource(R.string.formmessage),
@@ -93,9 +97,13 @@ fun FormProblems(
             val shown = remember(problems) { problems }
             // As sentences: the checks are written for logs ("a transaction needs at
             // least two postings"), the form is read by a person. In the error box.
+            val moreSuffix = if (shown.size > MAX_SHOWN) {
+                "\n" + stringResource(R.string.journal_and_more, shown.size - MAX_SHOWN)
+            } else {
+                ""
+            }
             MessageBox(
-                shown.take(MAX_SHOWN).joinToString("\n") { it.replaceFirstChar { c -> c.uppercase() } } +
-                    if (shown.size > MAX_SHOWN) "\nand ${shown.size - MAX_SHOWN} more" else "",
+                shown.take(MAX_SHOWN).joinToString("\n") { it.replaceFirstChar { c -> c.uppercase() } } + moreSuffix,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 kind = NoticeKind.ERROR,
             )

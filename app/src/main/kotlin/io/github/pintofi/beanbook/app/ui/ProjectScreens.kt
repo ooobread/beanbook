@@ -119,26 +119,36 @@ fun ProjectPickerScreen(
         FolioPage(modifier = Modifier.readableMeasureCentred()) {
             busyMessage?.let { StatusLine(it, modifier = Modifier.padding(horizontal = Measure.indent)) }
 
-            FolioHeading("Your ledgers")
+            FolioHeading(stringResource(R.string.projects_your_ledgers))
             FolioGroup {
                 projects.forEach { project ->
                     item {
                         val open = project.id == activeId
+                        val summary = localizedFilesSummary(project.fileCount, project.totalBytes)
+                        val renameCd = stringResource(R.string.projects_rename_cd, project.title)
+                        val deleteCd = stringResource(R.string.projects_delete_cd, project.title)
                         FolioRow(
                             title = project.title,
-                            detail = if (open) "Open now · ${project.describe()}" else project.describe(),
+                            detail = if (open) {
+                                stringResource(R.string.projects_open_now, summary)
+                            } else {
+                                summary
+                            },
                             icon = if (open) Icons.Filled.FolderOpen else Icons.Outlined.Folder,
                             tone = if (open) FolioTone.ACCENT else FolioTone.PLAIN,
                             onClick = { onOpen(project.id) },
-                            describe = "Open ${project.title}, ${project.describe()}" +
-                                if (open) ". This is the open ledger" else "",
+                            describe = stringResource(
+                                if (open) R.string.projects_open_current_cd else R.string.projects_open_cd,
+                                project.title,
+                                summary,
+                            ),
                         ) {
                             // An icon, not a second text button of the same weight as the row's
                             // own action (audit): deleting is the rare choice, and it asks first.
                             IconButton(
                                 onClick = { pendingRename = project },
                                 modifier = Modifier.semantics {
-                                    contentDescription = "Rename ${project.title}"
+                                    contentDescription = renameCd
                                 },
                             ) {
                                 Icon(
@@ -150,7 +160,7 @@ fun ProjectPickerScreen(
                             IconButton(
                                 onClick = { pendingDelete = project },
                                 modifier = Modifier.semantics {
-                                    contentDescription = "Delete ${project.title}"
+                                    contentDescription = deleteCd
                                 },
                             ) {
                                 Icon(
@@ -164,9 +174,10 @@ fun ProjectPickerScreen(
                 }
             }
 
-            FolioHeading("New ledger")
+            FolioHeading(stringResource(R.string.projects_new_ledger))
             FolioGroup {
                 item {
+                    val setupNewCd = stringResource(R.string.projects_setup_new_cd)
                     FolioBody {
                         OutlinedTextField(
                             value = newTitle,
@@ -179,14 +190,14 @@ fun ProjectPickerScreen(
                         Button(
                             onClick = { onCreateNew(newTitle); newTitle = "" },
                             enabled = newTitle.isNotBlank(),
-                            modifier = Modifier.semantics { contentDescription = "Set up a new ledger" },
+                            modifier = Modifier.semantics { contentDescription = setupNewCd },
                         ) { Text(stringResource(R.string.set_it_up)) }
                     }
                 }
             }
-            FolioNote("A new ledger starts with a few short questions: currency, accounts and preferences.")
+            FolioNote(stringResource(R.string.projects_new_ledger_note))
 
-            FolioHeading("Bring one in")
+            FolioHeading(stringResource(R.string.projects_bring_one_in))
             FolioGroup {
                 item {
                     FolioRow(
@@ -200,7 +211,7 @@ fun ProjectPickerScreen(
                 item {
                     FolioRow(
                         title = stringResource(R.string.restore_a_backup_bcaz),
-                        detail = "A Beanbook backup you made earlier",
+                        detail = stringResource(R.string.projects_backup_detail),
                         icon = Icons.Outlined.FolderZip,
                         onClick = onOpenArchive,
                         opens = true,
@@ -220,17 +231,15 @@ fun ProjectPickerScreen(
             TrashSection(trash)
 
             if (activeId != null) {
-                FolioHeading("The open ledger")
+                FolioHeading(stringResource(R.string.projects_the_open_ledger))
                 FolioGroup {
                     item {
                         FolioRow(
                             title = stringResource(R.string.export_a_copy),
-                            detail = "The ledger, everything it includes, and its documents, written " +
-                                "into a folder you choose. A copy taken now; Mirror is the one that " +
-                                "stays in step.",
+                            detail = stringResource(R.string.projects_export_detail),
                             icon = Icons.Outlined.Output,
                             onClick = onExport,
-                            describe = "Export a copy of the open ledger to a folder",
+                            describe = stringResource(R.string.projects_export_cd),
                         )
                     }
                 }
@@ -258,7 +267,7 @@ fun ProjectPickerScreen(
             icon = {
                 Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
             },
-            title = { Text("Delete \"${project.title}\"?") },
+            title = { Text(stringResource(R.string.projects_delete_title, project.title)) },
             text = {
                 Text(pluralStringResource(R.plurals.ledger_trash_body, project.fileCount, project.fileCount))
             },
@@ -284,11 +293,18 @@ fun ProjectPickerScreen(
 @Composable
 private fun RenameDialog(project: ProjectSummary, onRename: (String) -> Unit, onDismiss: () -> Unit) {
     var title by remember(project.id) { mutableStateOf(project.title) }
-    val problem = ProjectRename.problemWith(title)
+    val problem = when {
+        title.isBlank() -> stringResource(R.string.rename_problem_empty)
+        title.any { it == '\n' || it == '\r' || it == '\u0000' } ->
+            stringResource(R.string.rename_problem_multiline)
+        title.trim().length > ProjectRename.MAX_TITLE_LENGTH ->
+            stringResource(R.string.rename_problem_too_long, ProjectRename.MAX_TITLE_LENGTH)
+        else -> null
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
-        title = { Text("Rename \"${project.title}\"") },
+        title = { Text(stringResource(R.string.projects_rename_title, project.title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Measure.gap)) {
                 OutlinedTextField(
@@ -301,7 +317,7 @@ private fun RenameDialog(project: ProjectSummary, onRename: (String) -> Unit, on
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    "Writes the name as the title option in the ledger's main file. You can undo it.",
+                    stringResource(R.string.projects_rename_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -335,7 +351,7 @@ internal fun WelcomeHeader(mark: @Composable () -> Unit = { BeanbookMark(size = 
         mark()
         Text(stringResource(R.string.beanbook), style = MaterialTheme.typography.displaySmall)
         Text(
-            "Plain-text double-entry accounting, on your device.",
+            stringResource(R.string.projects_tagline),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -361,26 +377,23 @@ internal fun WhatThisIs() {
     // everything it states, so the first screen already teaches the second.
     RuledColumn {
         Highlight(
-            "Your ledger is plain text",
-            "Ordinary Beancount files, kept in the app's storage on this phone. Export a copy or keep a mirror " +
-                "in a folder you choose, and Beancount on a computer reads them as they are.",
+            stringResource(R.string.projects_feature_plain_title),
+            stringResource(R.string.projects_feature_plain_detail),
         )
         LedgerHairline()
         Highlight(
-            "Beancount and Fava, running here",
-            "The same Beancount and the same Fava reports you would run on a computer. " +
-                "No account to make and no server to trust.",
+            stringResource(R.string.projects_feature_engine_title),
+            stringResource(R.string.projects_feature_engine_detail),
         )
         LedgerHairline()
         Highlight(
-            "Works with the network off",
+            stringResource(R.string.projects_feature_offline_title),
             stringResource(R.string.privacy_highlight),
         )
         LedgerHairline()
         Highlight(
-            "Receipts kept with the entry",
-            "Photograph a receipt and file it against the transaction it belongs to, so the " +
-                "paper and the books stay together.",
+            stringResource(R.string.projects_feature_receipts_title),
+            stringResource(R.string.projects_feature_receipts_detail),
         )
     }
 }
@@ -406,6 +419,10 @@ internal fun Highlight(title: String, detail: String) {
     }
 }
 
+@Composable
+private fun localizedFilesSummary(fileCount: Int, totalBytes: Long): String =
+    pluralStringResource(R.plurals.projects_files_summary, fileCount, fileCount, describeBytes(totalBytes))
+
 private fun describeBytes(bytes: Long): String = when {
     bytes >= 1_000_000 -> "%.1f MB".format(bytes / 1e6)
     bytes >= 1_000 -> "${bytes / 1000} KB"
@@ -427,23 +444,29 @@ internal fun TrashSection(trash: ProjectTrash) {
 
     if (trash.items.isNotEmpty()) {
         val total = trash.items.sumOf { it.totalBytes }
-        FolioHeading("Trash")
+        val totalBytesText = describeBytes(total)
+        FolioHeading(stringResource(R.string.projects_trash_heading))
         FolioGroup {
             trash.items.forEach { item ->
                 item {
+                    val summary = localizedFilesSummary(item.fileCount, item.totalBytes)
+                    val deleteForeverCd = stringResource(R.string.projects_delete_forever_cd, item.title)
                     FolioRow(
                         title = item.title,
                         // A no-break space before the unit: when the line has to wrap, "799 B" moves down whole.
-                        detail = "Deleted ${trashedOn(item.trashedAt)} · ${item.describe()}"
-                            .replace(Regex(" (B|KB|MB)$"), "\u00a0$1"),
+                        detail = stringResource(
+                            R.string.projects_trashed_detail,
+                            trashedOn(item.trashedAt),
+                            summary,
+                        ).replace(Regex(" (B|KB|MB)$"), "\u00a0$1"),
                         icon = Icons.Outlined.Folder,
                         onClick = { trash.onRestore(item.folder) },
-                        describe = "Restore ${item.title}, ${item.describe()}",
+                        describe = stringResource(R.string.projects_restore_cd, item.title, summary),
                     ) {
                         IconButton(
                             onClick = { pendingForever = item },
                             modifier = Modifier.semantics {
-                                contentDescription = "Delete ${item.title} for good"
+                                contentDescription = deleteForeverCd
                             },
                         ) {
                             Icon(
@@ -458,25 +481,26 @@ internal fun TrashSection(trash: ProjectTrash) {
             item {
                 FolioRow(
                     title = stringResource(R.string.empty_the_trash),
-                    detail = "${trash.items.size} ledger${if (trash.items.size == 1) "" else "s"}, " +
-                        "${describeBytes(total)}, deleted for good",
+                    detail = pluralStringResource(
+                        R.plurals.projects_trash_count_detail,
+                        trash.items.size,
+                        trash.items.size,
+                        totalBytesText,
+                    ),
                     icon = Icons.Outlined.Delete,
                     tone = FolioTone.PLAIN,
                     onClick = { confirmEmpty = true },
-                    describe = "Empty the trash, ${trash.items.size} ledgers, ${describeBytes(total)}",
+                    describe = stringResource(R.string.projects_empty_trash_cd, trash.items.size, totalBytesText),
                 )
             }
         }
-        FolioNote(
-            "Tap a deleted ledger to put it back. Anything you exported from it is " +
-                "not in here and is not affected.",
-        )
+        FolioNote(stringResource(R.string.projects_trash_note))
     }
 
     pendingForever?.let { item ->
         AlertDialog(
             onDismissRequest = { pendingForever = null },
-            title = { Text("Delete \"${item.title}\" for good?") },
+            title = { Text(stringResource(R.string.projects_delete_forever_title, item.title)) },
             text = {
                 Text(
                     pluralStringResource(

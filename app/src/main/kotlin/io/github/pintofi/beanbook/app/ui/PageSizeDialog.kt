@@ -1,5 +1,6 @@
 package io.github.pintofi.beanbook.app.ui
 
+import androidx.annotation.StringRes
 import io.github.pintofi.beanbook.app.R
 
 import androidx.compose.ui.res.stringResource
@@ -32,18 +33,25 @@ import androidx.compose.ui.unit.dp
 import io.github.pintofi.beanbook.core.domain.PageLayout
 import io.github.pintofi.beanbook.core.domain.PageSize
 
-/** What a page size is called on screen. */
-internal fun PageSize.label(): String = when (this) {
-    PageSize.AS_SCANNED -> "As scanned"
-    PageSize.A4 -> "A4"
-    PageSize.LETTER -> "Letter"
+@StringRes
+internal fun PageSize.labelRes(): Int = when (this) {
+    PageSize.AS_SCANNED -> R.string.page_size_as_scanned
+    PageSize.A4 -> R.string.page_size_a4
+    PageSize.LETTER -> R.string.page_size_letter
 }
 
-private fun PageSize.detail(): String = when (this) {
-    PageSize.AS_SCANNED -> "Each page keeps the shape it was photographed."
-    PageSize.A4 -> "210 × 297 mm. Pages are fitted and centred."
-    PageSize.LETTER -> "8.5 × 11 in. Pages are fitted and centred."
-}
+/** What a page size is called on screen. */
+@Composable
+internal fun PageSize.label(): String = stringResource(labelRes())
+
+@Composable
+private fun PageSize.detail(): String = stringResource(
+    when (this) {
+        PageSize.AS_SCANNED -> R.string.page_size_as_scanned_desc
+        PageSize.A4 -> R.string.page_size_a4_desc
+        PageSize.LETTER -> R.string.page_size_letter_desc
+    },
+)
 
 /**
  * The paper the PDF is laid out on: as scanned, or A4 or Letter with every page fitted and centred.

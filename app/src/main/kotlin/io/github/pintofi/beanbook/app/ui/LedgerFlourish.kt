@@ -210,11 +210,12 @@ fun InBalanceStamp(modifier: Modifier = Modifier, size: Dp = STAMP_SIZE, land: B
         }
     }
     val ink = BeancountTheme.ledger.rule
+    val stampCd = stringResource(R.string.ledger_in_balance_cd)
     Box(
         modifier = modifier
             .size(size)
             .semantics(mergeDescendants = true) {
-                contentDescription = "In balance. The ledger loads with no errors again."
+                contentDescription = stampCd
                 liveRegion = LiveRegionMode.Polite
             }
             .graphicsLayer {
@@ -231,7 +232,7 @@ fun InBalanceStamp(modifier: Modifier = Modifier, size: Dp = STAMP_SIZE, land: B
         val scale = size / STAMP_SIZE
         Canvas(Modifier.size(size)) { stampRings(ink, scale) }
         Text(
-            "In balance",
+            stringResource(R.string.ledger_in_balance),
             color = ink,
             maxLines = 1,
             style = MaterialTheme.typography.labelLarge.copy(

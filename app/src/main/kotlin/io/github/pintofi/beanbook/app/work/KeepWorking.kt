@@ -140,9 +140,12 @@ object KeepWorking {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) == null) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Work in progress", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Shown while Beanbook finishes something you started, such as " +
-                        "installing a plugin or saving an entry."
+                NotificationChannel(
+                    CHANNEL,
+                    context.getString(R.string.work_channel_name),
+                    NotificationManager.IMPORTANCE_LOW,
+                ).apply {
+                    description = context.getString(R.string.work_channel_desc)
                     setShowBadge(false)
                 },
             )
@@ -167,6 +170,8 @@ object KeepWorking {
     /** What to say when Android would not let the work be protected. */
     const val KEEP_OPEN = "Keep Beanbook open and the screen on until this finishes."
 
+    fun keepOpen(context: Context): String = context.getString(R.string.work_keep_open)
+
     internal const val EXTRA_WHAT = "what"
     internal const val EXTRA_PAGE = "page"
     private const val CHANNEL = "work"
@@ -184,7 +189,7 @@ class WorkService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val what = intent?.getStringExtra(KeepWorking.EXTRA_WHAT) ?: "Finishing up"
+        val what = intent?.getStringExtra(KeepWorking.EXTRA_WHAT) ?: getString(R.string.work_finishing_up)
         val notification = KeepWorking.notification(this, what, intent?.getStringExtra(KeepWorking.EXTRA_PAGE))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)

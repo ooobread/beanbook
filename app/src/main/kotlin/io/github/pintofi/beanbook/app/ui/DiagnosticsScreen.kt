@@ -236,6 +236,7 @@ fun DiagnosticsScreen(
     }
 
     if (confirmingClear) {
+        val confirmClearCd = stringResource(R.string.diagnostics_confirm_clear_cd)
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmingClear = false },
             title = { Text(stringResource(R.string.clear_the_log)) },
@@ -251,7 +252,7 @@ fun DiagnosticsScreen(
                         onClear()
                         reads++
                     },
-                    modifier = Modifier.semantics { contentDescription = "Confirm clearing the log" },
+                    modifier = Modifier.semantics { contentDescription = confirmClearCd },
                 ) { Text(stringResource(R.string.clear_it)) }
             },
             dismissButton = {
@@ -297,8 +298,12 @@ private fun LevelChips(lines: List<LogLine>, hidden: List<String>, onChange: (Li
 }
 
 /** Bytes as a person reads them, so a small log does not report itself as "0 KB". */
-private fun describeSize(bytes: Long): String =
-    if (bytes < 1024) "$bytes bytes" else "${bytes / 1024} KB"
+@Composable
+private fun describeSize(bytes: Long): String = if (bytes < 1024) {
+    pluralStringResource(R.plurals.diagnostics_bytes, bytes.toInt(), bytes)
+} else {
+    stringResource(R.string.diagnostics_kb, bytes / 1024)
+}
 
 /** What the log holds right now: the lines to show, and what they cost on the device. */
 data class DiagnosticsRecord(val lines: List<String>, val sizeBytes: Long)

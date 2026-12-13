@@ -2,8 +2,6 @@ package io.github.pintofi.beanbook.app.ui
 
 import io.github.pintofi.beanbook.app.R
 
-import androidx.compose.ui.res.stringResource
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -45,7 +43,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -83,7 +84,7 @@ fun PageReviewScreen(
     review: PageReviewActions,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
-    backLabel: String = "Finish editing the pages",
+    backLabel: String = stringResource(R.string.review_finish_cd),
     /** Back, when it is not the same as finishing: in the scanner it returns to the camera. */
     onBack: () -> Unit = onDone,
     /** Takes a new photograph of the page at this index; null where there is no camera to open. */
@@ -93,6 +94,7 @@ fun PageReviewScreen(
     /** Said once when the screen opens, such as that a page was retaken. */
     notice: String? = null,
 ) {
+    val context = LocalContext.current
     val latest by rememberUpdatedState(pages)
     val pager = androidx.compose.foundation.pager.rememberPagerState(
         initialPage = startAt.coerceIn(0, (pages.size - 1).coerceAtLeast(0)),
@@ -133,7 +135,7 @@ fun PageReviewScreen(
             if (message != null) {
                 val result = snackbar.showSnackbar(
                     message = message,
-                    actionLabel = if (offer != null) "Undo" else null,
+                    actionLabel = if (offer != null) context.getString(R.string.undo) else null,
                     duration = SnackbarDuration.Long,
                 )
                 if (result == SnackbarResult.ActionPerformed && offer != null) {
@@ -188,7 +190,13 @@ fun PageReviewScreen(
         )
     }
 
-    val title = if (pages.isEmpty) "Review" else "Page ${shown + 1} of ${pages.size}"
+    val title = if (pages.isEmpty) {
+        stringResource(R.string.review_title_empty)
+    } else {
+        stringResource(R.string.viewer_page_of, shown + 1, pages.size)
+    }
+    val removePageCd = stringResource(R.string.scanner_remove_page_cd, shown + 1)
+    val moreActionsCd = stringResource(R.string.review_more_actions_cd)
     val titleUnderBar = LocalDensity.current.fontScale >= LARGE_FONT
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -203,9 +211,14 @@ fun PageReviewScreen(
                 },
                 actions = {
                     IconButton(
-                        onClick = { edit(PageEdit.Remove(shown), "Page ${shown + 1} removed.") },
+                        onClick = {
+                            edit(
+                                PageEdit.Remove(shown),
+                                context.getString(R.string.review_page_removed, shown + 1),
+                            )
+                        },
                         enabled = !pages.isEmpty,
-                        modifier = Modifier.semantics { contentDescription = "Remove page ${shown + 1}" },
+                        modifier = Modifier.semantics { contentDescription = removePageCd },
                     ) { Icon(Icons.Filled.Delete, contentDescription = null) }
                     // Moving a page is in words, in a menu, as well as by dragging on the strip: the
                     // arrows that used to sit under the page read as "next page".
@@ -213,21 +226,21 @@ fun PageReviewScreen(
                         IconButton(
                             onClick = { menu = true },
                             enabled = !pages.isEmpty,
-                            modifier = Modifier.semantics { contentDescription = "More actions for these pages" },
+                            modifier = Modifier.semantics { contentDescription = moreActionsCd },
                         ) { Icon(Icons.Filled.MoreVert, contentDescription = null) }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(
-                                text = { Text("Move page ${shown + 1} earlier") },
+                                text = { Text(stringResource(R.string.review_move_page_earlier, shown + 1)) },
                                 enabled = shown > 0,
                                 onClick = { menu = false; edit(PageEdit.Move(shown, shown - 1)) },
                             )
                             DropdownMenuItem(
-                                text = { Text("Move page ${shown + 1} later") },
+                                text = { Text(stringResource(R.string.review_move_page_later, shown + 1)) },
                                 enabled = shown < pages.size - 1,
                                 onClick = { menu = false; edit(PageEdit.Move(shown, shown + 1)) },
                             )
                             DropdownMenuItem(
-                                text = { Text("Page size: ${pages.pageSize.label()}") },
+                                text = { Text(stringResource(R.string.review_page_size_item, pages.pageSize.label())) },
                                 onClick = { menu = false; choosingSize = true },
                             )
                         }
@@ -283,7 +296,7 @@ private fun EmptyReview(onDone: () -> Unit, onAddPage: (() -> Unit)?) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            "No pages left.",
+            stringResource(R.string.review_no_pages_left),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
@@ -312,6 +325,7 @@ private fun ReviewBody(
     onRetake: (() -> Unit)?,
     onAddPage: (() -> Unit)?,
 ) {
+    val context = LocalContext.current
     val controls: @Composable () -> Unit = {
         StyleSection(
             shown = shown,
@@ -319,7 +333,11 @@ private fun ReviewBody(
             onRestyle = { onEdit(PageEdit.Restyle(shown, it), null) },
             onRestyleAll = {
                 val style = pages.pages[shown].style
-                onEdit(PageEdit.RestyleAll(style), "Every page is now ${style.label()}.")
+                val styleName = context.getString(style.labelRes())
+                onEdit(
+                    PageEdit.RestyleAll(style),
+                    context.getString(R.string.review_restyle_all_done, styleName),
+                )
             },
         )
         PageTools(
@@ -341,7 +359,7 @@ private fun ReviewBody(
         ) {
             onAddPage?.let { OutlinedButton(onClick = it) { Text(stringResource(R.string.add_page)) } }
             Button(onClick = onDone) {
-                Text(if (pages.size == 1) "Finish with 1 page" else "Finish with ${pages.size} pages")
+                Text(pluralStringResource(R.plurals.review_finish_with_pages, pages.size, pages.size))
             }
         }
     }

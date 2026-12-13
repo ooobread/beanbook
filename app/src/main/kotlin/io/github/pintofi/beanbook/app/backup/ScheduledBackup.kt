@@ -13,6 +13,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.pintofi.beanbook.app.BeancountApplication
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.core.data.BackupArchive
 import io.github.pintofi.beanbook.core.data.BackupRetention
 import java.time.Duration
@@ -44,7 +45,11 @@ class ScheduledBackupWorker(
         // would put the ledger in the folder in the one form the user asked not to.
         val passphrase = if (settings.encryptsScheduled()) settings.passphrase() else null
         if (settings.encryptsScheduled() && passphrase == null) {
-            settings.recordRun(Instant.now(), success = false, detail = PASSPHRASE_LOST)
+            settings.recordRun(
+                Instant.now(),
+                success = false,
+                detail = applicationContext.getString(R.string.backup_scheduled_passphrase_lost),
+            )
             return Result.failure()
         }
 
@@ -53,10 +58,10 @@ class ScheduledBackupWorker(
         var started: DocumentFile? = null
         return runCatching {
             val folder = DocumentFile.fromTreeUri(applicationContext, Uri.parse(folderUri))
-                ?: error("the backup folder is no longer reachable")
+                ?: error(applicationContext.getString(R.string.backup_scheduled_folder_unreachable))
             val name = app.backupController.suggestedName(projectId)
             val document = folder.createFile(MIME_TYPE, name)
-                ?: error("could not create $name in the backup folder")
+                ?: error(applicationContext.getString(R.string.backup_scheduled_create_failed, name))
             started = document
 
             val title = app.registry.summarise(projectId).title
@@ -69,7 +74,7 @@ class ScheduledBackupWorker(
                     passphrase = passphrase,
                     derivation = passphrase?.let { Argon2idKeyDerivation() },
                 )
-            } ?: error("Android would not let Beanbook write $name")
+            } ?: error(applicationContext.getString(R.string.backup_scheduled_write_denied, name))
 
             settings.recordRun(Instant.now(), success = true, detail = name)
 
@@ -207,6 +212,24 @@ class BackupSettings(private val stateDir: java.io.File) {
             "Last backup: $moment ($detail)."
         } else {
             "Last backup attempt failed at $moment: $detail."
+        }
+    }
+
+    fun lastRun(context: Context): String? {
+        val lines = lastRunFile.takeIf { it.isFile }?.readLines() ?: return null
+        val at = lines.getOrNull(0)?.toLongOrNull() ?: return null
+        val success = lines.getOrNull(1)?.toBooleanStrictOrNull() ?: return null
+        val rawDetail = lines.getOrNull(2).orEmpty()
+        val detail = if (rawDetail == ScheduledBackupWorker.PASSPHRASE_LOST) {
+            context.getString(R.string.backup_scheduled_passphrase_lost)
+        } else {
+            rawDetail
+        }
+        val moment = Instant.ofEpochSecond(at).toString()
+        return if (success) {
+            context.getString(R.string.backup_last_run_ok, moment, detail)
+        } else {
+            context.getString(R.string.backup_last_run_failed, moment, detail)
         }
     }
 }

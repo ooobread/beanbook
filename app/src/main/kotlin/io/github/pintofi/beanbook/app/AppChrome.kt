@@ -173,10 +173,12 @@ internal fun LedgerTopBar(
                     // The title changes when the app moves, and it changes *as* the app
                     // moves: a section's name rises into place and the project's name settles
                     // back, so the bar and the page are telling the same story.
+                    val editEntryLabel = stringResource(R.string.edit_entry)
+                    val newEntryLabel = stringResource(R.string.new_entry)
                     io.github.pintofi.beanbook.app.ui.LedgerContent(
                         targetState = when {
-                            editing -> "Edit entry"
-                            adding -> "New entry"
+                            editing -> editEntryLabel
+                            adding -> newEntryLabel
                             sectionTitle != null -> sectionTitle
                             else -> projectName
                         },
@@ -234,13 +236,16 @@ internal fun LedgerTopBar(
                 move = { _, _ -> io.github.pintofi.beanbook.app.ui.Move.none },
             ) { affordance ->
                 when (affordance) {
-                    NavigationAffordance.CLOSE -> IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.semantics {
-                            contentDescription = "Close the entry form"
-                        },
-                    ) {
-                        Icon(Icons.Filled.Close, contentDescription = null)
+                    NavigationAffordance.CLOSE -> {
+                        val closeFormDesc = stringResource(R.string.close_entry_form_cd)
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.semantics {
+                                contentDescription = closeFormDesc
+                            },
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = null)
+                        }
                     }
 
                     // An arrow, which is what a person expects in this corner. AutoMirrored,
@@ -267,7 +272,8 @@ internal fun LedgerTopBar(
 @Composable
 private fun HelpAction(help: io.github.pintofi.beanbook.app.about.HelpLink) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val description = stringResource(R.string.help_for, help.topic)
+    val topic = help.topicRes?.let { stringResource(it) } ?: help.topic
+    val description = stringResource(R.string.help_for, topic)
     IconButton(
         onClick = {
             runCatching {
@@ -503,12 +509,13 @@ internal fun MoreMenu(
                 Text(stringResource(R.string.restart_body))
             },
             confirmButton = {
+                val restartNowDesc = stringResource(R.string.restart_app_now_cd)
                 androidx.compose.material3.Button(
                     onClick = {
                         confirmingRestart = false
                         onRestartApp()
                     },
-                    modifier = Modifier.semantics { contentDescription = "Restart the app now" },
+                    modifier = Modifier.semantics { contentDescription = restartNowDesc },
                 ) { Text(stringResource(R.string.restart)) }
             },
             dismissButton = {
@@ -543,9 +550,10 @@ internal fun RecoveryBanner(message: String, onDismiss: () -> Unit) {
                 contentDescription = "$message"
             },
         )
+        val dismissNoticeDesc = stringResource(R.string.dismiss_notice_cd)
         OutlinedButton(
             onClick = onDismiss,
-            modifier = Modifier.semantics { contentDescription = "Dismiss this notice" },
+            modifier = Modifier.semantics { contentDescription = dismissNoticeDesc },
         ) { Text(stringResource(R.string.dismiss)) }
     }
 }
@@ -564,7 +572,7 @@ internal fun LoadingOrError(
     ) {
         when (status) {
             is EngineStatus.Failed -> {
-                val (headline, detail) = engineFailure(status.message)
+                val (headline, detail) = localizedEngineFailure(status.message)
                 Notice(NoticeTone.PROBLEM) {
                     Text(headline, style = MaterialTheme.typography.titleSmall)
                     Text(detail, style = MaterialTheme.typography.bodyMedium)
@@ -578,7 +586,7 @@ internal fun LoadingOrError(
                 // sliding regardless.
                 io.github.pintofi.beanbook.app.ui.LedgerProgressRule()
                 Text(
-                    "Reading your ledger…",
+                    stringResource(R.string.reading_ledger),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -596,6 +604,21 @@ internal fun LoadingOrError(
  * process going away, that is said in words and the fix is Try again. When Beancount could
  * not open the ledger itself, its own message is the useful part and is kept.
  */
+@Composable
+internal fun localizedEngineFailure(message: String): Pair<String, String> {
+    val processTrouble = listOf(
+        "already started", "remote process", "binder", "DeadObject", "engine unavailable",
+        "did not report", "not available",
+    ).any { message.contains(it, ignoreCase = true) }
+    val title = stringResource(R.string.engine_open_failed_title)
+    val detail = if (processTrouble) {
+        stringResource(R.string.engine_process_stopped)
+    } else {
+        stringResource(R.string.engine_beancount_failed, message)
+    }
+    return title to detail
+}
+
 internal fun engineFailure(message: String): Pair<String, String> {
     val processTrouble = listOf(
         "already started", "remote process", "binder", "DeadObject", "engine unavailable",

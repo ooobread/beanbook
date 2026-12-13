@@ -142,9 +142,10 @@ internal fun ChooseAccounts(
     }
     var filter by remember { mutableStateOf("") }
 
+    val filterAccountsDesc = stringResource(R.string.widget_filter_accounts_cd)
     Column(modifier = modifier) {
         Text(
-            "Which balances?",
+            stringResource(R.string.widget_config_label),
             style = MaterialTheme.typography.headlineSmall,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
         )
@@ -153,15 +154,14 @@ internal fun ChooseAccounts(
             // placed before the app has ever been opened sees. Says what to do rather than
             // presenting an empty list as though the ledger had no accounts.
             Text(
-                "Open the app once so it can read your ledger, then add this widget again.",
+                stringResource(R.string.widget_open_app_setup),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
             return@Column
         }
         Text(
-            "Pick one account, or several. The widget shows a row for each. An account that holds " +
-                "more than one commodity lets you choose which to show.",
+            stringResource(R.string.widget_choose_hint),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
         )
@@ -175,13 +175,14 @@ internal fun ChooseAccounts(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .semantics { contentDescription = "Filter accounts by name" },
+                .semantics { contentDescription = filterAccountsDesc },
         )
         val needle = filter.trim()
         val offered = accounts.filter { needle.isEmpty() || it.contains(needle, ignoreCase = true) }
         LazyColumn(modifier = Modifier.weight(1f)) {
             items(offered) { account ->
                 val isPicked = account in picked
+                val accountDesc = stringResource(R.string.widget_show_balance_cd, account)
                 ListItem(
                     headlineContent = { Text(account) },
                     trailingContent = {
@@ -203,7 +204,7 @@ internal fun ChooseAccounts(
                                 }
                             },
                         )
-                        .semantics { contentDescription = "Show the balance of $account" },
+                        .semantics { contentDescription = accountDesc },
                 )
                 // One row a commodity, selectable like the accounts, once the account is chosen.
                 val held = commodities[account].orEmpty()
@@ -211,6 +212,7 @@ internal fun ChooseAccounts(
                     val chosen = subsets[account].orEmpty().ifEmpty { held.toSet() }
                     held.forEach { commodity ->
                         val on = commodity in chosen
+                        val commodityDesc = stringResource(R.string.widget_show_commodity_cd, commodity, account)
                         ListItem(
                             headlineContent = { Text(commodity) },
                             trailingContent = { Checkbox(checked = on, onCheckedChange = null) },
@@ -230,7 +232,7 @@ internal fun ChooseAccounts(
                                         }
                                     },
                                 )
-                                .semantics { contentDescription = "Show only $commodity for $account" },
+                                .semantics { contentDescription = commodityDesc },
                         )
                     }
                 }
@@ -256,9 +258,11 @@ internal fun ChooseAccounts(
                 .padding(16.dp),
         ) {
             Text(
-                if (initialAccounts.isNotEmpty()) "Save"
-                else if (picked.size <= 1) "Add this widget"
-                else "Add this widget with ${picked.size} balances",
+                when {
+                    initialAccounts.isNotEmpty() -> stringResource(R.string.save)
+                    picked.size <= 1 -> stringResource(R.string.widget_add)
+                    else -> stringResource(R.string.widget_add_many, picked.size)
+                },
             )
         }
     }

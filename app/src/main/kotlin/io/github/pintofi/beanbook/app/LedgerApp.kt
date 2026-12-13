@@ -646,7 +646,7 @@ internal fun LedgerApp(
                         // The form would start from this entry and the kept one would be written over unseen.
                         android.widget.Toast.makeText(
                             context,
-                            "An entry you kept is waiting. Finish or discard it, then enter this one again.",
+                            context.getString(R.string.kept_entry_waiting),
                             android.widget.Toast.LENGTH_LONG,
                         ).show()
                     } else {
@@ -668,7 +668,10 @@ internal fun LedgerApp(
                 entryDraft = entryDraft,
                 sharedInto = (
                     if (remote.status is EngineStatus.Serving) {
-                        "the ledger on ${remote.savedAddress ?: "your server"}"
+                        stringResource(
+                            R.string.remote_ledger_on,
+                            remote.savedAddress ?: stringResource(R.string.your_server),
+                        )
                     } else {
                         projects.firstOrNull { it.id == activeProjectId }?.title ?: ledger?.title
                     }
@@ -727,9 +730,15 @@ internal fun LedgerApp(
     }
 
     confirmingLeave?.let { leave ->
+        val leaveTitle = stringResource(
+            if (editSession != null) R.string.discard_changes_title else R.string.discard_entry_title,
+        )
+        val leaveDesc = stringResource(
+            if (editSession != null) R.string.discard_changes_cd else R.string.discard_entry_cd,
+        )
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmingLeave = null },
-            title = { Text(if (editSession != null) "Discard your changes?" else "Discard this entry?") },
+            title = { Text(leaveTitle) },
             text = {
                 Text(
                     if (editSession != null) {
@@ -752,11 +761,7 @@ internal fun LedgerApp(
                         leave()
                     },
                     modifier = Modifier.semantics {
-                        contentDescription = if (editSession != null) {
-                            "Discard your changes and leave the form"
-                        } else {
-                            "Discard the entry and leave the form"
-                        }
+                        contentDescription = leaveDesc
                     },
                 ) { Text(stringResource(R.string.discard)) }
             },
