@@ -147,8 +147,7 @@ class HttpGitHubApiClient(private val appVersion: String) : GitHubApi {
                 streamZipToFile(connection.inputStream, destination)
             } catch (error: IOException) {
                 destination.delete()
-                if (error is GitHubApiException) throw error
-                throw GitHubApiException(GitHubApiException.Kind.NETWORK, error.message, error)
+                throw asApiException(error)
             } finally {
                 connection.disconnect()
             }
