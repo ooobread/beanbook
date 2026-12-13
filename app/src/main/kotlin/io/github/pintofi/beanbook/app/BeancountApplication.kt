@@ -279,6 +279,7 @@ class BeancountApplication : Application() {
                 }
             },
             onProjectImported = { _ -> projectsState.refresh() },
+            context = this,
         )
     }
 

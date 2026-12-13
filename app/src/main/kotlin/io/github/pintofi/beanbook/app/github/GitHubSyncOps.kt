@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.app.github
 
+import android.content.Context
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.core.data.GitHubApiCodec
 import io.github.pintofi.beanbook.core.data.GitHubRepoRef
 import io.github.pintofi.beanbook.core.data.GitHubSyncScope
@@ -169,6 +171,7 @@ internal object GitHubSyncOps {
         token: CharArray?,
         cacheDir: File,
         nowMs: Long,
+        context: Context? = null,
         onStage: (String) -> Unit,
     ): Map<String, ByteArray> {
         val repoByPath = preview.entriesByLocalPath.values.associateBy { it.path }
@@ -186,7 +189,9 @@ internal object GitHubSyncOps {
             token = token,
             entriesByLocalPath = preview.entriesByLocalPath,
         ) { done, total ->
-            onStage("Downloading $done of $total files…")
+            val msg = context?.getString(R.string.github_import_downloading_progress, done, total)
+                ?: "Downloading $done of $total files…"
+            onStage(msg)
         }
     }
 
@@ -197,6 +202,7 @@ internal object GitHubSyncOps {
         requestedBranch: String,
         subpath: String,
         token: CharArray?,
+        context: Context? = null,
     ): GitHubImportPreview {
         val repoInfo = api.getRepo(owner, repo, token)
         val branch = requestedBranch.ifEmpty { repoInfo.defaultBranch }
@@ -212,7 +218,10 @@ internal object GitHubSyncOps {
         }
         val candidates = GitHubSyncScope.rankMainCandidates(scopedEntries.keys)
         if (candidates.isEmpty()) {
-            error("No Beancount (.bean or .beancount) files were found in that repository.")
+            error(
+                context?.getString(R.string.github_import_no_beancount_files)
+                    ?: "No Beancount (.bean or .beancount) files were found in that repository.",
+            )
         }
         val mainEntry = scopedEntries[candidates.first()]
         val extraRoots = mainEntry?.let { entry ->
@@ -238,36 +247,52 @@ internal object GitHubSyncOps {
         )
     }
 
-    fun explainError(error: Throwable): String = when (error) {
-        is GitHubApiException -> when (error.kind) {
-            GitHubApiException.Kind.UNAUTHORIZED ->
-                "GitHub authentication failed. Check your Personal Access Token."
-            GitHubApiException.Kind.FORBIDDEN ->
-                "GitHub refused access. Check repository permissions on your token."
-            GitHubApiException.Kind.RATE_LIMITED ->
-                "GitHub API rate limit reached. Try again later or add a token."
-            GitHubApiException.Kind.NOT_FOUND ->
-                "Repository or branch was not found on GitHub."
-            GitHubApiException.Kind.EMPTY_REPOSITORY ->
-                "The GitHub repository is empty."
-            GitHubApiException.Kind.NON_FAST_FORWARD ->
-                "GitHub received another commit while syncing. Please try again."
-            GitHubApiException.Kind.TRUNCATED_TREE ->
-                "The repository is too large for a single tree listing."
-            GitHubApiException.Kind.TOO_LARGE ->
-                "A file or archive on GitHub exceeds the size limit."
-            GitHubApiException.Kind.UNTRUSTED_REDIRECT ->
-                "GitHub redirected to an untrusted host."
-            GitHubApiException.Kind.NETWORK ->
-                "Could not reach GitHub. Check your network connection."
-            GitHubApiException.Kind.INVALID_RESPONSE ->
-                "GitHub returned an unexpected response."
-            GitHubApiException.Kind.HTTP_ERROR ->
-                "GitHub returned an error: ${error.message ?: "request failed"}."
-        }
-        is IOException -> error.message ?: "Network or storage I/O failed."
-        else -> error.message ?: "Unexpected sync error."
+    fun explainError(error: Throwable, context: Context? = null): String = when (error) {
+        is GitHubApiException -> explainApiError(error, context)
+        is IOException -> error.message ?: str(context, R.string.github_err_io, "Network or storage I/O failed.")
+        else -> error.message ?: str(context, R.string.github_err_unexpected, "Unexpected sync error.")
     }
+
+    private fun explainApiError(error: GitHubApiException, context: Context?): String = when (error.kind) {
+        GitHubApiException.Kind.UNAUTHORIZED -> str(
+            context,
+            R.string.github_err_unauthorized,
+            "GitHub authentication failed. Check your Personal Access Token.",
+        )
+        GitHubApiException.Kind.FORBIDDEN -> str(
+            context,
+            R.string.github_err_forbidden,
+            "GitHub refused access. Check repository permissions on your token.",
+        )
+        GitHubApiException.Kind.RATE_LIMITED -> str(
+            context,
+            R.string.github_err_rate_limited,
+            "GitHub API rate limit reached. Try again later or add a token.",
+        )
+        GitHubApiException.Kind.NOT_FOUND ->
+            str(context, R.string.github_err_not_found, "Repository or branch was not found on GitHub.")
+        GitHubApiException.Kind.EMPTY_REPOSITORY ->
+            str(context, R.string.github_err_empty_repo, "The GitHub repository is empty.")
+        GitHubApiException.Kind.NON_FAST_FORWARD ->
+            str(context, R.string.github_err_non_ff, "GitHub received another commit while syncing. Please try again.")
+        GitHubApiException.Kind.TRUNCATED_TREE ->
+            str(context, R.string.github_err_truncated_tree, "The repository is too large for a single tree listing.")
+        GitHubApiException.Kind.TOO_LARGE ->
+            str(context, R.string.github_err_too_large, "A file or archive on GitHub exceeds the size limit.")
+        GitHubApiException.Kind.UNTRUSTED_REDIRECT ->
+            str(context, R.string.github_err_untrusted_redirect, "GitHub redirected to an untrusted host.")
+        GitHubApiException.Kind.NETWORK ->
+            str(context, R.string.github_err_network, "Could not reach GitHub. Check your network connection.")
+        GitHubApiException.Kind.INVALID_RESPONSE ->
+            str(context, R.string.github_err_invalid_response, "GitHub returned an unexpected response.")
+        GitHubApiException.Kind.HTTP_ERROR -> {
+            val detail = error.message ?: str(context, R.string.github_err_request_failed, "request failed")
+            context?.getString(R.string.github_err_http, detail) ?: "GitHub returned an error: $detail."
+        }
+    }
+
+    private fun str(context: Context?, resId: Int, fallback: String): String =
+        context?.getString(resId) ?: fallback
 
     fun mapImportSource(files: Map<String, ByteArray>): ImportSource = object : ImportSource {
         override fun entries(): List<SourceEntry> = files.entries.map { (path, bytes) ->

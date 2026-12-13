@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.app.github
 
+import android.content.Context
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.core.data.ErrorPolicy
 import io.github.pintofi.beanbook.core.data.FileChange
 import io.github.pintofi.beanbook.core.data.GitHubSyncScope
@@ -38,6 +40,7 @@ internal class GitHubSyncEngine(
     private val settings: GitHubSyncSettings,
     private val state: GitHubSyncState,
     private val api: GitHubApi,
+    private val context: Context? = null,
 ) {
     suspend fun runPassWithRetries(
         projectId: String,
@@ -56,7 +59,9 @@ internal class GitHubSyncEngine(
                 throw err
             }
         }
-        throw lastNonFastForward ?: error("Sync retry exhausted")
+        throw lastNonFastForward ?: error(
+            context?.getString(R.string.github_err_retry_exhausted) ?: "Sync retry exhausted",
+        )
     }
 
     private suspend fun runSinglePass(
@@ -164,7 +169,7 @@ internal class GitHubSyncEngine(
         }
         val reason = (writeResult as? WriteResult.Refused)?.reason
             ?: (writeResult as? WriteResult.RolledBack)?.reason.orEmpty()
-        refused += "pull refused: $reason"
+        refused += context?.getString(R.string.github_err_pull_refused, reason) ?: "pull refused: $reason"
         return emptyList()
     }
 
@@ -211,7 +216,8 @@ internal class GitHubSyncEngine(
             return Triple(emptyList(), emptyList(), remoteHeadSha)
         }
         if (token == null || token.isEmpty()) {
-            refused += "a Personal Access Token is required to push changes"
+            refused += context?.getString(R.string.github_err_pat_required_push)
+                ?: "a Personal Access Token is required to push changes"
             return Triple(emptyList(), emptyList(), remoteHeadSha)
         }
         onStatus(GitHubSyncStatus.Uploading(0, pushPaths.size + deletePaths.size))
@@ -245,7 +251,8 @@ internal class GitHubSyncEngine(
         if (token == null || token.isEmpty()) {
             throw GitHubApiException(
                 GitHubApiException.Kind.NOT_FOUND,
-                "Branch ${cfg.branch} does not exist and no token is saved to initialize it.",
+                context?.getString(R.string.github_err_branch_missing_no_token, cfg.branch)
+                    ?: "Branch ${cfg.branch} does not exist and no token is saved to initialize it.",
             )
         }
         val mainRelative = mainFile.relativeTo(projectDir).path.replace(File.separatorChar, '/')
@@ -282,8 +289,12 @@ internal class GitHubSyncEngine(
 
             return when (MirrorPlan.resolve(here, remoteEntry?.sha, synced, seen, choice)) {
                 MirrorResolution.PushOut -> {
-                    val pushToken = token?.takeIf { it.isNotEmpty() } ?: error("a PAT is required to push")
-                    val ct = commitTree ?: error("remote branch is missing")
+                    val pushToken = token?.takeIf { it.isNotEmpty() } ?: error(
+                        context?.getString(R.string.github_err_pat_required_push) ?: "a PAT is required to push",
+                    )
+                    val ct = commitTree ?: error(
+                        context?.getString(R.string.github_err_remote_branch_missing) ?: "remote branch is missing",
+                    )
                     GitHubSyncOps.pushAtomicCommit(
                         api,
                         cfg.ref,
@@ -298,8 +309,13 @@ internal class GitHubSyncEngine(
                 }
                 MirrorResolution.DeleteThere -> {
                     val pushToken = token?.takeIf { it.isNotEmpty() }
-                        ?: error("a PAT is required to delete on GitHub")
-                    val ct = commitTree ?: error("remote branch is missing")
+                        ?: error(
+                            context?.getString(R.string.github_err_pat_required_delete)
+                                ?: "a PAT is required to delete on GitHub",
+                        )
+                    val ct = commitTree ?: error(
+                        context?.getString(R.string.github_err_remote_branch_missing) ?: "remote branch is missing",
+                    )
                     GitHubSyncOps.pushAtomicCommit(
                         api,
                         cfg.ref,
@@ -324,7 +340,9 @@ internal class GitHubSyncEngine(
                         operation = "github-keep-theirs",
                         policy = ErrorPolicy.KEEP_AND_REPORT,
                     )
-                    check(res is WriteResult.Committed) { "could not update $path" }
+                    check(res is WriteResult.Committed) {
+                        context?.getString(R.string.github_err_could_not_update, path) ?: "could not update $path"
+                    }
                     true
                 }
                 MirrorResolution.DeleteHere -> {
@@ -336,11 +354,16 @@ internal class GitHubSyncEngine(
                         operation = "github-accept-delete",
                         policy = ErrorPolicy.KEEP_AND_REPORT,
                     )
-                    check(res is WriteResult.Committed) { "could not delete $path" }
+                    check(res is WriteResult.Committed) {
+                        context?.getString(R.string.github_err_could_not_delete, path) ?: "could not delete $path"
+                    }
                     true
                 }
                 MirrorResolution.AlreadyAgreed -> false
-                MirrorResolution.Stale -> error("the file changed again since it was shown. Sync and try again")
+                MirrorResolution.Stale -> error(
+                    context?.getString(R.string.github_err_conflict_stale)
+                        ?: "the file changed again since it was shown. Sync and try again",
+                )
             }
         } finally {
             token?.fill('\u0000')

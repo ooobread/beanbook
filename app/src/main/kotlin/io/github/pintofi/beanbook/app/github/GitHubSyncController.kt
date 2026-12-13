@@ -1,5 +1,7 @@
 package io.github.pintofi.beanbook.app.github
 
+import android.content.Context
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.github.GitHubHistoryEntry.Kind
 import io.github.pintofi.beanbook.core.data.GitHubRepoRef
 import io.github.pintofi.beanbook.core.data.GitHubSyncState
@@ -61,9 +63,10 @@ class GitHubSyncController(
     private val onLedgerUpdated: (projectId: String) -> Unit = {},
     onProjectImported: (projectId: String) -> Unit = {},
     private val nowMs: () -> Long = System::currentTimeMillis,
+    private val context: Context? = null,
 ) {
     private val state = GitHubSyncState(workspace)
-    private val engine = GitHubSyncEngine(workspace, writer, settings, state, api)
+    private val engine = GitHubSyncEngine(workspace, writer, settings, state, api, context)
     val importer = GitHubImportController(
         workspace = workspace,
         settings = settings,
@@ -73,6 +76,7 @@ class GitHubSyncController(
         cacheDir = cacheDir,
         onProjectImported = onProjectImported,
         nowMs = nowMs,
+        context = context,
     )
 
     private val passMutex = Mutex()
@@ -131,7 +135,10 @@ class GitHubSyncController(
         if (parsed == null) {
             _testOutcome.value = GitHubTestOutcome(
                 ok = false,
-                errorMessage = "Enter a valid GitHub repository such as owner/repo.",
+                errorMessage = str(
+                    R.string.github_err_invalid_repo,
+                    "Enter a valid GitHub repository such as owner/repo.",
+                ),
             )
             return
         }
@@ -145,7 +152,10 @@ class GitHubSyncController(
                         val repoInfo = api.getRepo(parsed.first, parsed.second, tokenCopy)
                         val targetBranch = branch.ifEmpty { repoInfo.defaultBranch }
                         if (!GitHubRepoRef.isValidBranch(targetBranch)) {
-                            return@runCatching GitHubTestOutcome(ok = false, errorMessage = "Invalid branch name.")
+                            return@runCatching GitHubTestOutcome(
+                                ok = false,
+                                errorMessage = str(R.string.github_err_invalid_branch, "Invalid branch name."),
+                            )
                         }
                         val head = runCatching {
                             api.getBranchHeadSha(parsed.first, parsed.second, targetBranch, tokenCopy)
@@ -159,7 +169,7 @@ class GitHubSyncController(
                             branchExists = head != null,
                         )
                     }.getOrElse { failure ->
-                        GitHubTestOutcome(ok = false, errorMessage = GitHubSyncOps.explainError(failure))
+                        GitHubTestOutcome(ok = false, errorMessage = GitHubSyncOps.explainError(failure, context))
                     }
                 }
             } finally {
@@ -180,16 +190,22 @@ class GitHubSyncController(
         syncOnResume: Boolean = true,
     ): Boolean {
         val parsed = GitHubRepoRef.parseRepoInput(repoInput) ?: run {
-            _message.value = "Could not save: enter a valid GitHub repository (owner/repo)."
+            _message.value = str(
+                R.string.github_save_invalid_repo,
+                "Could not save: enter a valid GitHub repository (owner/repo).",
+            )
             return false
         }
         val branch = branchInput.trim().ifEmpty { "main" }
         if (!GitHubRepoRef.isValidBranch(branch)) {
-            _message.value = "Could not save: invalid branch name."
+            _message.value = str(R.string.github_save_invalid_branch, "Could not save: invalid branch name.")
             return false
         }
         val subpath = GitHubRepoRef.normalizeSubpath(subpathInput) ?: run {
-            _message.value = "Could not save: invalid repository subfolder."
+            _message.value = str(
+                R.string.github_save_invalid_subpath,
+                "Could not save: invalid repository subfolder.",
+            )
             return false
         }
         val existing = settings.config(projectId)
@@ -219,7 +235,7 @@ class GitHubSyncController(
             _hasToken.value = settings.hasToken(projectId)
             _status.value = restingStatus()
         }
-        _message.value = "Saved GitHub sync settings."
+        _message.value = str(R.string.github_saved_settings, "Saved GitHub sync settings.")
         return true
     }
 
@@ -264,7 +280,10 @@ class GitHubSyncController(
             _conflicts.value = emptyList()
             _testOutcome.value = null
             _status.value = GitHubSyncStatus.NotConfigured
-            _message.value = "Disconnected from GitHub. Local ledger files are unchanged."
+            _message.value = str(
+                R.string.github_disconnected,
+                "Disconnected from GitHub. Local ledger files are unchanged.",
+            )
         }
     }
 
@@ -290,7 +309,7 @@ class GitHubSyncController(
     fun sync(projectId: String, announce: Boolean = true) {
         if (settings.project != projectId) return
         if (settings.config(projectId) == null) {
-            if (announce) _message.value = "Connect a GitHub repository first."
+            if (announce) _message.value = str(R.string.github_connect_first, "Connect a GitHub repository first.")
             return
         }
         scope.launch { syncBlocking(projectId, announce) }
@@ -325,9 +344,10 @@ class GitHubSyncController(
                     _status.value = restingStatus()
                 }
                 .onFailure { failure ->
-                    val reason = GitHubSyncOps.explainError(failure)
+                    val reason = GitHubSyncOps.explainError(failure, context)
                     historyStore.record(listOf(GitHubHistoryEntry(nowMs(), Kind.FAILED, reason)))
-                    _message.value = "Could not sync with GitHub: $reason"
+                    _message.value = context?.getString(R.string.github_sync_failed_reason, reason)
+                        ?: "Could not sync with GitHub: $reason"
                     _status.value = GitHubSyncStatus.Failed(reason)
                 }
         }
@@ -350,11 +370,12 @@ class GitHubSyncController(
 
     internal suspend fun resolveConflictBlocking(projectId: String, path: String, choice: MirrorChoice) {
         val seen = _conflicts.value.firstOrNull { it.path == path }?.kind ?: run {
-            _message.value = "\"$path\" is no longer in conflict."
+            _message.value = context?.getString(R.string.mirror_not_in_conflict, path)
+                ?: "\"$path\" is no longer in conflict."
             return
         }
         val cfg = settings.config(projectId) ?: run {
-            _message.value = "Connect a GitHub repository first."
+            _message.value = str(R.string.github_connect_first, "Connect a GitHub repository first.")
             return
         }
         var shouldSyncAfter = false
@@ -367,13 +388,15 @@ class GitHubSyncController(
                 .onSuccess { pulled ->
                     _conflicts.value = _conflicts.value.filterNot { it.path == path }
                     if (pulled) onLedgerUpdated(projectId)
-                    _message.value = "Done: resolved \"$path\"."
+                    _message.value = context?.getString(R.string.github_resolved, path)
+                        ?: "Done: resolved \"$path\"."
                     _status.value = restingStatus()
                     shouldSyncAfter = true
                 }
                 .onFailure { failure ->
-                    val reason = GitHubSyncOps.explainError(failure)
-                    _message.value = "Could not resolve \"$path\": $reason"
+                    val reason = GitHubSyncOps.explainError(failure, context)
+                    _message.value = context?.getString(R.string.github_resolve_failed, path, reason)
+                        ?: "Could not resolve \"$path\": $reason"
                     _status.value = GitHubSyncStatus.Failed(reason)
                 }
         }
@@ -383,7 +406,8 @@ class GitHubSyncController(
     suspend fun loadConflictDiff(projectId: String, path: String): Result<GitHubTextDiff.DiffResult> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val cfg = settings.config(projectId) ?: error("GitHub sync is not configured.")
+                val cfg = settings.config(projectId)
+                    ?: error(str(R.string.github_not_configured, "GitHub sync is not configured."))
                 engine.loadConflictDiff(projectId, cfg, path)
             }
         }
@@ -416,14 +440,23 @@ class GitHubSyncController(
 
     private fun describeOutcome(result: SyncPassOutcome): String {
         val totalChanged = result.pulled.size + result.pushed.size + result.deletedRemote.size
+        val pushedTotal = result.pushed.size + result.deletedRemote.size
         return when {
-            result.refused.isNotEmpty() -> "Could not finish sync: ${result.refused.first()}"
+            result.refused.isNotEmpty() ->
+                context?.getString(R.string.github_sync_unfinished, result.refused.first())
+                    ?: "Could not finish sync: ${result.refused.first()}"
             result.conflicts.isNotEmpty() ->
-                "Synced $totalChanged file(s); ${result.conflicts.size} conflict(s) need your decision."
-            totalChanged == 0 -> "Already up to date with GitHub."
-            else -> "Done: pulled ${result.pulled.size}, pushed ${result.pushed.size + result.deletedRemote.size}."
+                context?.getString(R.string.github_sync_with_conflicts, totalChanged, result.conflicts.size)
+                    ?: "Synced $totalChanged file(s); ${result.conflicts.size} conflict(s) need your decision."
+            totalChanged == 0 ->
+                str(R.string.github_already_up_to_date, "Already up to date with GitHub.")
+            else ->
+                context?.getString(R.string.github_sync_done_counts, result.pulled.size, pushedTotal)
+                    ?: "Done: pulled ${result.pulled.size}, pushed $pushedTotal."
         }
     }
+
+    private fun str(resId: Int, fallback: String): String = context?.getString(resId) ?: fallback
 
     private companion object {
         const val AUTO_SYNC_DEBOUNCE_MS = 1_500L

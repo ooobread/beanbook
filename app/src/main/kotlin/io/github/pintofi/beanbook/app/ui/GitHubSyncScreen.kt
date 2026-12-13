@@ -365,7 +365,7 @@ private fun GitHubConflictRow(
             Column(verticalArrangement = Arrangement.spacedBy(Measure.tight)) {
                 Text(conflict.path, style = LedgerType.small)
                 Text(
-                    conflict.describe(),
+                    conflict.localizedGitHub(),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -482,9 +482,10 @@ private fun GitHubRecentActivity(history: List<GitHubHistoryEntry>) {
     FolioGroup {
         history.forEach { entry ->
             item {
+                val kindLabel = stringResource(entry.kind.labelRes())
                 FolioRow(
                     title = entry.detail,
-                    detail = "${entry.kind.label} · ${format.format(Date(entry.atEpochMs))}",
+                    detail = "$kindLabel · ${format.format(Date(entry.atEpochMs))}",
                     tone = if (entry.kind == GitHubHistoryEntry.Kind.FAILED) {
                         FolioTone.ATTENTION
                     } else {
@@ -494,6 +495,27 @@ private fun GitHubRecentActivity(history: List<GitHubHistoryEntry>) {
             }
         }
     }
+}
+
+@Composable
+private fun MirrorAction.Conflict.localizedGitHub(): String = when (kind) {
+    MirrorAction.Conflict.Kind.BOTH_CHANGED ->
+        stringResource(R.string.github_conflict_both_changed, path)
+    MirrorAction.Conflict.Kind.DELETED_HERE_CHANGED_THERE ->
+        stringResource(R.string.github_conflict_deleted_here, path)
+    MirrorAction.Conflict.Kind.CHANGED_HERE_DELETED_THERE ->
+        stringResource(R.string.github_conflict_deleted_there_changed_here, path)
+    MirrorAction.Conflict.Kind.DELETED_THERE ->
+        stringResource(R.string.github_conflict_deleted_there, path)
+}
+
+private fun GitHubHistoryEntry.Kind.labelRes(): Int = when (this) {
+    GitHubHistoryEntry.Kind.PULLED -> R.string.github_history_pulled
+    GitHubHistoryEntry.Kind.PUSHED -> R.string.github_history_pushed
+    GitHubHistoryEntry.Kind.REMOVED -> R.string.github_history_removed
+    GitHubHistoryEntry.Kind.COMMIT -> R.string.github_history_committed
+    GitHubHistoryEntry.Kind.CONFLICT -> R.string.github_history_conflict
+    GitHubHistoryEntry.Kind.FAILED -> R.string.github_history_failed
 }
 
 @Composable

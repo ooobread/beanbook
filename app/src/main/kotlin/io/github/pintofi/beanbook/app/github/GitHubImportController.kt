@@ -1,5 +1,8 @@
 package io.github.pintofi.beanbook.app.github
 
+import android.content.Context
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.localized
 import io.github.pintofi.beanbook.core.data.GitHubRepoRef
 import io.github.pintofi.beanbook.core.data.GitHubSyncSnapshot
 import io.github.pintofi.beanbook.core.data.GitHubSyncState
@@ -49,6 +52,7 @@ class GitHubImportController(
     private val cacheDir: File,
     private val onProjectImported: (projectId: String) -> Unit = {},
     private val nowMs: () -> Long = System::currentTimeMillis,
+    private val context: Context? = null,
 ) {
     private var pendingImportToken: CharArray? = null
 
@@ -79,16 +83,21 @@ class GitHubImportController(
         tokenInput: CharArray?,
     ) {
         val parsed = GitHubRepoRef.parseRepoInput(repoInput) ?: run {
-            _importState.value = GitHubImportState.Error("Enter a valid GitHub repository such as owner/repo.")
+            val msg = context?.getString(R.string.github_err_invalid_repo)
+                ?: "Enter a valid GitHub repository such as owner/repo."
+            _importState.value = GitHubImportState.Error(msg)
             return
         }
         val subpath = GitHubRepoRef.normalizeSubpath(subpathInput) ?: run {
-            _importState.value = GitHubImportState.Error("Invalid repository subfolder path.")
+            val msg = context?.getString(R.string.github_err_invalid_subpath)
+                ?: "Invalid repository subfolder path."
+            _importState.value = GitHubImportState.Error(msg)
             return
         }
         val requestedBranch = branchInput.trim()
         if (requestedBranch.isNotEmpty() && !GitHubRepoRef.isValidBranch(requestedBranch)) {
-            _importState.value = GitHubImportState.Error("Invalid branch name.")
+            val msg = context?.getString(R.string.github_err_invalid_branch) ?: "Invalid branch name."
+            _importState.value = GitHubImportState.Error(msg)
             return
         }
         clearPendingImportToken()
@@ -107,12 +116,14 @@ class GitHubImportController(
     ) {
         val outcome = withContext(Dispatchers.IO) {
             runCatching {
-                GitHubSyncOps.inspectRepository(api, owner, repo, requestedBranch, subpath, pendingImportToken)
+                GitHubSyncOps.inspectRepository(
+                    api, owner, repo, requestedBranch, subpath, pendingImportToken, context,
+                )
             }
         }
         _importState.value = outcome.fold(
             onSuccess = { GitHubImportState.Preview(it) },
-            onFailure = { GitHubImportState.Error(GitHubSyncOps.explainError(it)) },
+            onFailure = { GitHubImportState.Error(GitHubSyncOps.explainError(it, context)) },
         )
     }
 
@@ -131,14 +142,20 @@ class GitHubImportController(
         projectTitle: String,
         enableAutoSync: Boolean,
     ): String? {
-        _importState.value = GitHubImportState.Importing("Downloading ledger files from GitHub…")
+        val downloadingMsg = context?.getString(R.string.github_import_downloading)
+            ?: "Downloading ledger files from GitHub…"
+        _importState.value = GitHubImportState.Importing(downloadingMsg)
         val tokenCopy = pendingImportToken?.copyOf()
         val outcome = withContext(Dispatchers.IO) {
             runCatching {
-                val filesBytes = GitHubSyncOps.fetchRepositoryFiles(api, preview, tokenCopy, cacheDir, nowMs()) {
+                val filesBytes = GitHubSyncOps.fetchRepositoryFiles(
+                    api, preview, tokenCopy, cacheDir, nowMs(), context,
+                ) {
                     _importState.value = GitHubImportState.Importing(it)
                 }
-                _importState.value = GitHubImportState.Importing("Validating and importing files…")
+                val validatingMsg = context?.getString(R.string.github_import_validating)
+                    ?: "Validating and importing files…"
+                _importState.value = GitHubImportState.Importing(validatingMsg)
                 val id = ProjectRegistry.idFor(projectTitle.ifBlank { preview.suggestedTitle }, workspace.takenIds())
                 val source = GitHubSyncOps.mapImportSource(filesBytes)
                 when (val result = ProjectImporter(workspace).import(source, id, chosenMainPath)) {
@@ -159,8 +176,14 @@ class GitHubImportController(
                         state.write(id, GitHubSyncSnapshot(preview.headCommitSha, hashes))
                         id
                     }
-                    is ImportResult.Rejected -> error(result.problems.first().describe())
-                    is ImportResult.NoLedgerFound -> error("Main file $chosenMainPath was not found.")
+                    is ImportResult.Rejected -> {
+                        val problem = result.problems.first()
+                        error(context?.let { problem.localized(it) } ?: problem.describe())
+                    }
+                    is ImportResult.NoLedgerFound -> error(
+                        context?.getString(R.string.github_import_main_not_found, chosenMainPath)
+                            ?: "Main file $chosenMainPath was not found.",
+                    )
                 }
             }
         }
@@ -175,7 +198,7 @@ class GitHubImportController(
             },
             onFailure = { failure ->
                 _importState.value = GitHubImportState.Error(
-                    GitHubSyncOps.explainError(failure),
+                    GitHubSyncOps.explainError(failure, context),
                     backToPreview = preview,
                 )
                 null
