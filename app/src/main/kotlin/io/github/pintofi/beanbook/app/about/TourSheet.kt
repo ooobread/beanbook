@@ -95,6 +95,7 @@ private fun rows(page: TourPage, expert: Boolean): List<TourRow> = when (page) {
     TourPage.SAFE -> listOf(
         more(MoreSection.BACKUP, R.string.tour_backup),
         more(MoreSection.MIRROR, R.string.tour_mirror),
+        more(MoreSection.GITHUB_SYNC, R.string.tour_github_sync),
     )
     TourPage.ELSEWHERE -> listOf(
         more(MoreSection.REMOTE, R.string.tour_remote),

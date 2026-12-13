@@ -8,6 +8,7 @@ data class ProjectsUi(
     val onExport: () -> Unit,
     val onImportFolder: () -> Unit,
     val onImportArchive: () -> Unit,
+    val onImportGitHub: () -> Unit = {},
     val onDelete: (String) -> Unit,
     val onRename: (String, String) -> Unit,
     val trash: ProjectTrash,

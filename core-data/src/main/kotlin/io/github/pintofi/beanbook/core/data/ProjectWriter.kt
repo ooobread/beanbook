@@ -123,6 +123,17 @@ sealed interface WriteResult {
 }
 
 /**
+ * One file mutation inside a multi-file [ProjectWriter.applyBatch] call.
+ *
+ * A plain class rather than a data class because [newContent] is a `ByteArray`.
+ */
+class FileChange(
+    val file: File,
+    val expectedSha: String,
+    val newContent: ByteArray?,
+)
+
+/**
  * The write protocol, in one place:
  *
  * ```
@@ -156,6 +167,13 @@ class ProjectWriter(
      * the ledger again for each one on top of the write's own re-parse.
      */
     private val onWriting: (Boolean) -> Unit = {},
+    /**
+     * Told after a write (or undo) commits to the journal, with the project id and operation name.
+     *
+     * Used by background sync (such as GitHub auto-sync) so every committed ledger mutation
+     * triggers sync regardless of whether it came from guided entry, raw editor, or Fava.
+     */
+    private val onCommitted: (projectId: String, operation: String) -> Unit = { _, _ -> },
 ) {
     // Single writer per process. Concurrent writes to one ledger are a correctness
     // problem, not a throughput opportunity.
@@ -241,6 +259,31 @@ class ProjectWriter(
         ).also { report(operation, file, it) }
     }
 
+    suspend fun applyBatch(
+        projectId: String,
+        changes: List<FileChange>,
+        operation: String = "batch",
+        policy: ErrorPolicy = ErrorPolicy.ROLLBACK_ON_NEW_ERRORS,
+    ): WriteResult {
+        if (changes.isEmpty()) return WriteResult.Refused("nothing to write")
+        return lock.withLock {
+            runCatching { onWriting(true) }
+            try {
+                applyBatchLocked(projectId, changes, operation, policy)
+            } finally {
+                runCatching { onWriting(false) }
+            }
+        }.also { result ->
+            val outcome = when (result) {
+                is WriteResult.Committed ->
+                    "Committed" + result.warnings.size.takeIf { it > 0 }?.let { " with $it ledger error(s)" }.orEmpty()
+                is WriteResult.RolledBack -> "RolledBack: ${result.reason}"
+                is WriteResult.Refused -> "Refused: ${result.reason}"
+            }
+            runCatching { observer("batch ${changes.size} file(s) op=$operation -> $outcome") }
+        }
+    }
+
     /**
      * Makes a change again that was undone for adding errors, this time keeping them.
      *
@@ -288,6 +331,150 @@ class ProjectWriter(
             writeLocked(projectId, file, newContent, expectedSha, operation, policy)
         } finally {
             runCatching { onWriting(false) }
+        }
+    }
+
+    private suspend fun applyBatchLocked(
+        projectId: String,
+        changes: List<FileChange>,
+        operation: String,
+        policy: ErrorPolicy,
+    ): WriteResult {
+        val projectDir = workspace.projectDir(projectId)
+        val mainCanonical = workspace.mainFile(projectId).canonicalFile
+        val seenPaths = HashSet<String>(changes.size)
+        for (change in changes) {
+            val canonical = change.file.canonicalFile
+            if (!canonical.path.startsWith(projectDir.canonicalPath + File.separator)) {
+                return WriteResult.Refused("${change.file.name} is outside the ledger")
+            }
+            if (!seenPaths.add(canonical.path)) {
+                return WriteResult.Refused("${change.file.name} appears more than once in the batch")
+            }
+            if (change.newContent == null) {
+                if (canonical == mainCanonical) {
+                    return WriteResult.Refused("the main ledger file cannot be deleted")
+                }
+                if (!change.file.isFile) {
+                    return WriteResult.Refused("${change.file.name} is already gone")
+                }
+            }
+            val actualSha = if (change.file.isFile) WriteJournal.sha256(change.file) else ""
+            if (actualSha != change.expectedSha) {
+                return WriteResult.Refused(
+                    "${change.file.name} was changed somewhere else since sync started",
+                )
+            }
+        }
+
+        val (baseline, baselineMessages, refuseReason) = readBaseline(projectId, policy)
+        if (refuseReason != null) return WriteResult.Refused(refuseReason)
+
+        val record = journal.begin(
+            projectId = projectId,
+            operation = operation,
+            files = changes.map { it.file },
+            baselineErrors = baseline,
+            rollbackOnNewErrors = policy == ErrorPolicy.ROLLBACK_ON_NEW_ERRORS,
+        )
+
+        return withContext(NonCancellable) {
+            completeBatch(record, changes, policy, baseline, baselineMessages, operation)
+        }
+    }
+
+    private suspend fun readBaseline(
+        projectId: String,
+        policy: ErrorPolicy,
+    ): Triple<Int, List<String>, String?> {
+        if (policy != ErrorPolicy.ROLLBACK_ON_NEW_ERRORS) {
+            return Triple(0, emptyList(), null)
+        }
+        val before = validator.validate(workspace.mainFile(projectId).absolutePath)
+        before.exceptionOrNull()?.let { failure ->
+            if (failure is LedgerUnavailable) {
+                return Triple(
+                    0,
+                    emptyList(),
+                    "Beanbook could not check your ledger before changing it. Nothing was " +
+                        "changed; try again in a moment",
+                )
+            }
+        }
+        val messages = before.getOrElse { emptyList() }
+        return Triple(messages.size, messages, null)
+    }
+
+    private suspend fun completeBatch(
+        record: WriteJournal.Record,
+        changes: List<FileChange>,
+        policy: ErrorPolicy,
+        baseline: Int,
+        baselineMessages: List<String>,
+        operation: String,
+    ): WriteResult {
+        val projectId = record.projectId
+        return try {
+            changes.forEach { change ->
+                if (change.newContent == null) deleteDurably(change.file)
+                else writeAtomically(change.file, change.newContent)
+            }
+            journal.markRenamed(record)
+
+            val validation = validator.validate(workspace.mainFile(projectId).absolutePath)
+            val errors = validation.getOrElse { failure ->
+                if (failure is LedgerUnavailable && policy == ErrorPolicy.KEEP_AND_REPORT) {
+                    journal.commit(record)
+                    runCatching { onCommitted(projectId, operation) }
+                    return WriteResult.Committed(
+                        txnId = record.txnId,
+                        warnings = listOf(
+                            "Saved, but Beancount is not available, so the ledger was not checked.",
+                        ),
+                    )
+                }
+                journal.restoreSnapshot(record)
+                journal.markRolledBack(record)
+                return if (failure is LedgerUnavailable) {
+                    WriteResult.RolledBack(
+                        reason = "Beanbook could not check the change, so it was undone",
+                        errors = listOfNotNull(failure.message),
+                        cause = RollbackCause.UNCHECKED,
+                    )
+                } else {
+                    WriteResult.RolledBack(
+                        reason = "Beancount could not read the ledger with this change",
+                        errors = listOfNotNull(failure.message),
+                        cause = RollbackCause.UNREADABLE,
+                    )
+                }
+            }
+
+            if (policy == ErrorPolicy.ROLLBACK_ON_NEW_ERRORS && errors.size > baseline) {
+                val added = newErrors(errors, baselineMessages, errors.size - baseline)
+                journal.restoreSnapshot(record)
+                journal.markRolledBack(record)
+                return WriteResult.RolledBack(
+                    reason = (errors.size - baseline).let {
+                        if (it == 1) "it would add 1 error to your ledger" else "it would add $it errors to your ledger"
+                    },
+                    errors = added,
+                    cause = RollbackCause.NEW_ERRORS,
+                )
+            }
+
+            journal.commit(record)
+            journal.prune(projectId, undoDepth)
+            runCatching { onCommitted(projectId, operation) }
+            WriteResult.Committed(record.txnId, warnings = errors)
+        } catch (io: IOException) {
+            journal.restoreSnapshot(record)
+            journal.markRolledBack(record)
+            WriteResult.RolledBack(
+                "the file could not be written (${io.message})",
+                emptyList(),
+                cause = RollbackCause.IO,
+            )
         }
     }
 
@@ -389,6 +576,7 @@ class ProjectWriter(
                     // "we could not confirm this is safe" is not a reason to keep it.
                     return if (policy == ErrorPolicy.KEEP_AND_REPORT) {
                         journal.commit(record)
+                        runCatching { onCommitted(projectId, operation) }
                         WriteResult.Committed(
                             txnId = record.txnId,
                             warnings = listOf(
@@ -440,6 +628,7 @@ class ProjectWriter(
             // Only now is it safe to report success (invariant 2).
             journal.commit(record)
             journal.prune(projectId, undoDepth)
+            runCatching { onCommitted(projectId, operation) }
             WriteResult.Committed(record.txnId, warnings = errors)
         } catch (io: IOException) {
             journal.restoreSnapshot(record)
@@ -497,6 +686,7 @@ class ProjectWriter(
             } else {
                 journal.markRolledBack(last)
                 journal.commit(record)
+                runCatching { onCommitted(projectId, "undo:${last.operation}") }
                 WriteResult.Committed(record.txnId, validation.getOrDefault(emptyList()))
             }
         }

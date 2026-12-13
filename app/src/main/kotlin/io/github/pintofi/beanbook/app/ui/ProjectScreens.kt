@@ -62,6 +62,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import io.github.pintofi.beanbook.core.data.ProjectRename
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Output
@@ -102,6 +103,7 @@ fun ProjectPickerScreen(
     onCreateNew: (String) -> Unit,
     onOpenFolder: () -> Unit,
     onOpenArchive: () -> Unit,
+    onImportGitHub: () -> Unit = {},
     onExport: () -> Unit,
     onDelete: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -201,6 +203,15 @@ fun ProjectPickerScreen(
                         detail = "A Beanbook backup you made earlier",
                         icon = Icons.Outlined.FolderZip,
                         onClick = onOpenArchive,
+                        opens = true,
+                    )
+                }
+                item {
+                    FolioRow(
+                        title = stringResource(R.string.github_import_row_title),
+                        detail = stringResource(R.string.github_import_row_detail),
+                        icon = Icons.Outlined.CloudSync,
+                        onClick = onImportGitHub,
                         opens = true,
                     )
                 }

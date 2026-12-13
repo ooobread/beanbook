@@ -63,6 +63,9 @@ class MainActivity : ComponentActivity() {
         if (app.mirror.enabled) {
             app.projectsState.activeId.value?.let { app.mirror.syncAfterCommit(it) }
         }
+        if (app.githubSync.syncOnResumeEnabled) {
+            app.projectsState.activeId.value?.let { app.githubSync.syncOnResume(it) }
+        }
     }
 
     /**
@@ -287,8 +290,9 @@ class MainActivity : ComponentActivity() {
     internal fun openProject(app: BeancountApplication, projectId: String) {
         val ledgerPath = app.workspace.mainFile(projectId).absolutePath
         app.projectsState.open(projectId)
-        // Before anything can sync: the mirror answers for this project only.
+        // Before anything can sync: the mirror and GitHub sync answer for this project only.
         app.mirror.useProject(projectId)
+        app.githubSync.useProject(projectId)
         app.undo.dismiss()
         askForNotifications()   // once, and only when there is a ledger for it to be about
         mirrorFolder = app.mirror.folderUri
@@ -697,7 +701,12 @@ class MainActivity : ComponentActivity() {
                         onRefresh = {
                             app.ledgerState.reload()
                             // Documents too: Organize is refreshed by the same pull.
-                            activeId?.let { refreshDocuments(app, it) }
+                            activeId?.let { id ->
+                                refreshDocuments(app, id)
+                                if (app.githubSync.isConfiguredFor(id)) {
+                                    app.githubSync.sync(id, announce = false)
+                                }
+                            }
                         },
                     )
 
@@ -709,6 +718,7 @@ class MainActivity : ComponentActivity() {
                     LedgerEditDialog()
                     KeepWithErrorsHost(app, activeId)
                     io.github.pintofi.beanbook.app.importing.ImportHost(app.importController) { afterImport(app, it) }
+                    io.github.pintofi.beanbook.app.ui.GitHubImportHost { afterImport(app, it) }
                     ExternalLinkDialog()
                     BackupPassphraseDialog()
                 }

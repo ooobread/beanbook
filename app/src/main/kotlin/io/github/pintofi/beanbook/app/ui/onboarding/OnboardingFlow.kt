@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material3.Button
@@ -67,6 +68,7 @@ class SetupActions(
     val onCreateWithDefaults: () -> Unit,
     val onOpenFolder: () -> Unit,
     val onOpenArchive: () -> Unit,
+    val onImportGitHub: () -> Unit = {},
     val onPickMirrorFolder: () -> Unit,
     val onAskNotifications: () -> Unit,
     val onThemeChoice: (ThemeChoice) -> Unit,
@@ -351,6 +353,15 @@ private fun WaysInPage(
                             detail = "A Beanbook backup you made earlier",
                             icon = androidx.compose.material.icons.Icons.Outlined.FolderZip,
                             onClick = actions.onOpenArchive,
+                            opens = true,
+                        )
+                    }
+                    item {
+                        FolioRow(
+                            title = stringResource(R.string.github_import_row_title),
+                            detail = stringResource(R.string.github_import_row_detail),
+                            icon = androidx.compose.material.icons.Icons.Outlined.CloudSync,
+                            onClick = actions.onImportGitHub,
                             opens = true,
                         )
                     }

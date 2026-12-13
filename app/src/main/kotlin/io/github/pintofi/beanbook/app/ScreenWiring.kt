@@ -21,6 +21,7 @@ internal fun MainActivity.projectsUi(
     onExport = { exportPicker.launch(null) },
     onImportFolder = { app.importController.chooseFile() },
     onImportArchive = { archivePicker.launch(arrayOf("*/*")) },
+    onImportGitHub = { app.githubSync.openImportDialog() },
     onDelete = { id -> app.projectsState.delete(id) { openProject(app, it) } },
     onRename = { id, title -> renameProject(app, id, title) },
     trash = app.projectsState.trashUi(trashed),

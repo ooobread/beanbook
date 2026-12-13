@@ -181,12 +181,13 @@ class HomeInsightsTest {
         assertEquals(AttentionItem.Destination.JOURNAL, items.single().destination)
     }
 
-    @Test fun `attention gathers documents and the mirror too`() {
+    @Test fun `attention gathers documents, mirror, and github sync conflicts`() {
         val items = HomeInsights.attention(
             ledger(),
             unfiledDocuments = 2,
             brokenDocumentLinks = 1,
             mirrorConflicts = 3,
+            githubConflicts = 1,
         )
 
         assertEquals(
@@ -194,6 +195,7 @@ class HomeInsightsTest {
                 AttentionItem.Destination.DOCUMENTS,
                 AttentionItem.Destination.DOCUMENTS,
                 AttentionItem.Destination.MIRROR,
+                AttentionItem.Destination.GITHUB_SYNC,
             ),
             items.map { it.destination },
         )

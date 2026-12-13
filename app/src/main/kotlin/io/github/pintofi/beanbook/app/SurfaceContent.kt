@@ -154,6 +154,11 @@ internal fun SurfaceContent(
         val showing: Surface? = if (adding) null else selected
         when (showing) {
             Surface.HOME -> Refreshable(refreshing, onRefresh) {
+                val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
+                    as BeancountApplication
+                val githubConflicts by androidx.lifecycle.compose.collectAsStateWithLifecycle(
+                    app.githubSync.conflicts,
+                )
                 HomeScreen(
                     header = {
                         io.github.pintofi.beanbook.app.ui.DueEntriesHost()
@@ -177,6 +182,7 @@ internal fun SurfaceContent(
                         it.status == io.github.pintofi.beanbook.core.domain.DocumentStatus.MISSING
                     },
                     mirrorConflicts = mirror.conflicts.size,
+                    githubConflicts = githubConflicts.size,
                     onOpenJournal = { onSelectSurface(Surface.JOURNAL) },
                     onOpenBalances = { onSelectSurface(Surface.BALANCES) },
                     onOpenEntry = { onSelectSurface(Surface.JOURNAL) },
@@ -194,6 +200,10 @@ internal fun SurfaceContent(
                     onOpenMirror = {
                         onSelectSurface(Surface.MORE)
                         onMoreSection(MoreSection.MIRROR)
+                    },
+                    onOpenGitHubSync = {
+                        onSelectSurface(Surface.MORE)
+                        onMoreSection(MoreSection.GITHUB_SYNC)
                     },
                 )
             }
@@ -452,6 +462,9 @@ QuickAddScreen(
                                 onKeepTheirs = mirror.onKeepTheirs,
                                 message = mirror.message,
                             )
+
+                        MoreSection.GITHUB_SYNC ->
+                            io.github.pintofi.beanbook.app.ui.GitHubSyncScreen()
 
 
                         MoreSection.BACKUP -> BackupScreen(

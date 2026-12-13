@@ -27,6 +27,7 @@ internal fun MoreSection.labelRes(): Int = when (this) {
     MoreSection.DOCUMENTS -> R.string.more_documents
     MoreSection.BACKUP -> R.string.more_backup
     MoreSection.MIRROR -> R.string.more_mirror
+    MoreSection.GITHUB_SYNC -> R.string.more_github_sync
     MoreSection.REMOTE -> R.string.more_remote
     MoreSection.SHARING -> R.string.more_sharing
     MoreSection.PLUGINS -> R.string.more_plugins
@@ -47,6 +48,7 @@ internal fun MoreSection.descriptionRes(): Int = when (this) {
     MoreSection.DOCUMENTS -> R.string.more_documents_desc
     MoreSection.BACKUP -> R.string.more_backup_desc
     MoreSection.MIRROR -> R.string.more_mirror_desc
+    MoreSection.GITHUB_SYNC -> R.string.more_github_sync_desc
     MoreSection.REMOTE -> R.string.more_remote_desc
     MoreSection.SHARING -> R.string.more_sharing_desc
     MoreSection.PLUGINS -> R.string.more_plugins_desc

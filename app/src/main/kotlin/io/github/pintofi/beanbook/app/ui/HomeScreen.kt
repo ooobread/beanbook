@@ -99,10 +99,12 @@ fun HomeScreen(
     unfiledDocuments: Int = 0,
     brokenDocumentLinks: Int = 0,
     mirrorConflicts: Int = 0,
+    githubConflicts: Int = 0,
     onOpenJournal: () -> Unit = {},
     onOpenEntry: (JournalEntry) -> Unit = {},
     onOpenDocuments: () -> Unit = {},
     onOpenMirror: () -> Unit = {},
+    onOpenGitHubSync: () -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     today: LocalDate = LocalDate.now(),
     layout: HomePreferences.Layout? = null,
@@ -141,9 +143,11 @@ fun HomeScreen(
                 unfiledDocuments = unfiledDocuments,
                 brokenDocumentLinks = brokenDocumentLinks,
                 mirrorConflicts = mirrorConflicts,
+                githubConflicts = githubConflicts,
                 onOpenJournal = onOpenJournal,
                 onOpenDocuments = onOpenDocuments,
                 onOpenMirror = onOpenMirror,
+                onOpenGitHubSync = onOpenGitHubSync,
                 onOpenPlugins = onOpenPlugins,
             )
             HomeCard.PENDING -> PendingCard(snapshot, hideAmounts, onOpenEntry)
@@ -571,13 +575,15 @@ private fun AttentionCard(
     unfiledDocuments: Int,
     brokenDocumentLinks: Int,
     mirrorConflicts: Int,
+    githubConflicts: Int,
     onOpenJournal: () -> Unit,
     onOpenDocuments: () -> Unit,
     onOpenMirror: () -> Unit,
+    onOpenGitHubSync: () -> Unit,
     onOpenPlugins: () -> Unit,
 ) {
-    val items = remember(ledger, unfiledDocuments, brokenDocumentLinks, mirrorConflicts) {
-        HomeInsights.attention(ledger, unfiledDocuments, brokenDocumentLinks, mirrorConflicts)
+    val items = remember(ledger, unfiledDocuments, brokenDocumentLinks, mirrorConflicts, githubConflicts) {
+        HomeInsights.attention(ledger, unfiledDocuments, brokenDocumentLinks, mirrorConflicts, githubConflicts)
     }
     // This is the app talking about the ledger rather than the ledger showing itself, so it
     // is a notice: rounded and tinted where the data around it is square and on paper. When
@@ -627,6 +633,7 @@ private fun AttentionCard(
                 AttentionItem.Destination.JOURNAL -> onOpenJournal
                 AttentionItem.Destination.DOCUMENTS -> onOpenDocuments
                 AttentionItem.Destination.MIRROR -> onOpenMirror
+                AttentionItem.Destination.GITHUB_SYNC -> onOpenGitHubSync
                 AttentionItem.Destination.PLUGINS -> onOpenPlugins
             }
             Row(

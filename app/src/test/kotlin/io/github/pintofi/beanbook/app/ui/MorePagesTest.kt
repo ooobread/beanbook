@@ -25,6 +25,7 @@ class MorePagesTest {
         "Entry files" to "ui/EntryFilesScreen.kt",
         "Backup" to "ui/BackupScreen.kt",
         "Mirror" to "ui/MirrorScreen.kt",
+        "GitHub sync" to "ui/GitHubSyncScreen.kt",
         "Remote" to "ui/RemoteScreen.kt",
         "Share on Wi-Fi" to "ui/SharingScreen.kt",
         "Plugins" to "ui/PluginsScreen.kt",

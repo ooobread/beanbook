@@ -84,6 +84,7 @@ internal enum class MoreSection(val label: String) {
     DOCUMENTS("Documents"),
     BACKUP("Backup"),
     MIRROR("Mirror"),
+    GITHUB_SYNC("GitHub sync"),
     REMOTE("Remote"),
     SHARING("Share on Wi-Fi"),
     PLUGINS("Plugins"),

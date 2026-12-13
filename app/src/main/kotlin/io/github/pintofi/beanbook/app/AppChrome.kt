@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Description
@@ -393,7 +394,7 @@ internal fun MoreMenu(
             MoreSection.FILES,
             MoreSection.DOCUMENTS,
         ),
-        R.string.more_group_safe to listOf(MoreSection.BACKUP, MoreSection.MIRROR),
+        R.string.more_group_safe to listOf(MoreSection.BACKUP, MoreSection.MIRROR, MoreSection.GITHUB_SYNC),
         R.string.more_group_elsewhere to listOf(MoreSection.REMOTE, MoreSection.SHARING),
         R.string.more_group_add to listOf(MoreSection.PLUGINS, MoreSection.SCRIPTS),
         R.string.more_group_app to listOf(
@@ -618,6 +619,7 @@ internal fun iconFor(section: MoreSection): ImageVector = when (section) {
     MoreSection.DOCUMENTS -> Icons.Filled.PhotoLibrary
     MoreSection.BACKUP -> Icons.Filled.Backup
     MoreSection.MIRROR -> Icons.Filled.Sync
+    MoreSection.GITHUB_SYNC -> Icons.Filled.CloudSync
     MoreSection.REMOTE -> Icons.Filled.Dns
     MoreSection.SHARING -> Icons.Filled.Wifi
     MoreSection.PLUGINS -> Icons.Filled.Extension

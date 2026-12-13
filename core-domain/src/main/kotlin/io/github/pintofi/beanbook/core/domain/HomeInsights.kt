@@ -96,7 +96,7 @@ data class AttentionItem(
     val detail: String,
     val destination: Destination,
 ) {
-    enum class Destination { JOURNAL, DOCUMENTS, MIRROR, PLUGINS }
+    enum class Destination { JOURNAL, DOCUMENTS, MIRROR, GITHUB_SYNC, PLUGINS }
 }
 
 /** The computations behind the home cards. Pure, so the arithmetic is testable. */
@@ -218,6 +218,7 @@ object HomeInsights {
         unfiledDocuments: Int = 0,
         brokenDocumentLinks: Int = 0,
         mirrorConflicts: Int = 0,
+        githubConflicts: Int = 0,
     ): List<AttentionItem> {
         val items = mutableListOf<AttentionItem>()
         val onEntries = JournalErrors.attach(ledger.journal, ledger.errors)
@@ -280,6 +281,17 @@ object HomeInsights {
                 },
                 detail = "Changed here and in your folder. Both versions are kept.",
                 destination = AttentionItem.Destination.MIRROR,
+            )
+        }
+        if (githubConflicts > 0) {
+            items += AttentionItem(
+                headline = if (githubConflicts == 1) {
+                    "1 GitHub file needs your decision"
+                } else {
+                    "$githubConflicts GitHub files need your decision"
+                },
+                detail = "Changed here and on GitHub. Both versions are kept.",
+                destination = AttentionItem.Destination.GITHUB_SYNC,
             )
         }
         return items

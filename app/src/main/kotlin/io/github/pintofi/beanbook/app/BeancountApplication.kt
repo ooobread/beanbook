@@ -251,6 +251,34 @@ class BeancountApplication : Application() {
         MirrorController(this, workspace, journal, writer, appScope, mirrorSettings)
     }
 
+    /** GitHub repository sync & import. */
+    val githubSyncSettings: io.github.pintofi.beanbook.app.github.GitHubSyncSettings by lazy {
+        io.github.pintofi.beanbook.app.github.GitHubSyncSettings(filesDir.resolve("state"))
+    }
+
+    val githubSyncHistory: io.github.pintofi.beanbook.app.github.GitHubSyncHistory by lazy {
+        io.github.pintofi.beanbook.app.github.GitHubSyncHistory(filesDir.resolve("state"))
+    }
+
+    val githubSync: io.github.pintofi.beanbook.app.github.GitHubSyncController by lazy {
+        io.github.pintofi.beanbook.app.github.GitHubSyncController(
+            workspace = workspace,
+            journal = journal,
+            writer = writer,
+            settings = githubSyncSettings,
+            historyStore = githubSyncHistory,
+            api = io.github.pintofi.beanbook.app.github.HttpGitHubApiClient(appVersion),
+            scope = appScope,
+            cacheDir = cacheDir,
+            onLedgerUpdated = { projectId ->
+                if (projectsState.activeId.value == projectId) {
+                    ledgerChangedOnDisk.value += 1
+                }
+            },
+            onProjectImported = { _ -> projectsState.refresh() },
+        )
+    }
+
     /** Remote mode: a self-hosted Fava, its credentials, and the connection. */
     val remoteState: RemoteState by lazy {
         RemoteState(filesDir.resolve("state"), appScope)
@@ -391,6 +419,9 @@ class BeancountApplication : Application() {
                 io.github.pintofi.beanbook.app.diagnostics.Diagnostics.i("ProjectWriter", line)
             },
             onWriting = { active -> ledgerWatcher.ownWrite(active) },
+            onCommitted = { projectId, operation ->
+                githubSync.syncAfterCommit(projectId, operation)
+            },
         )
     }
 
