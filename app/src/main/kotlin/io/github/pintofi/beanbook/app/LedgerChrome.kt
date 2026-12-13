@@ -163,7 +163,7 @@ internal fun LedgerBottomBar(selected: Surface, adding: Boolean, onSelect: (Surf
                     selected = chosen,
                     onClick = { onSelect(surface) },
                     icon = { DestinationMark(surface.icon, chosen) },
-                    label = { DestinationLabel(surface.label) },
+                    label = { DestinationLabel(stringResource(surface.labelRes())) },
                     colors = destinationColours(),
                     // No contentDescription: the label supplies one, and setting both made
                     // TalkBack say "Reports, Reports" on every destination.
@@ -217,7 +217,7 @@ internal fun LedgerNavigationRail(
                 selected = chosen,
                 onClick = { onSelect(surface) },
                 icon = { DestinationMark(surface.icon, chosen) },
-                label = { DestinationLabel(surface.label) },
+                label = { DestinationLabel(stringResource(surface.labelRes())) },
                 colors = NavigationRailItemDefaults.colors(
                     selectedIconColor = MaterialTheme.colorScheme.onSurface,
                     selectedTextColor = MaterialTheme.colorScheme.onSurface,

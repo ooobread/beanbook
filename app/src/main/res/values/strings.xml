@@ -629,4 +629,67 @@
     <string name="find_position">%1$d of %2$d</string>
     <string name="find_capped">%1$d or more</string>
     <string name="update_one_package">Update %1$s only</string>
+    <!-- Navigation, More hub and top bar status (i18n). -->
+    <string name="nav_home">Home</string>
+    <string name="nav_journal">Journal</string>
+    <string name="nav_balances">Balances</string>
+    <string name="nav_reports">Reports</string>
+    <string name="nav_more">More</string>
+    <string name="more_group_ledger">Your ledger</string>
+    <string name="more_group_safe">Keep it safe</string>
+    <string name="more_group_elsewhere">Reach it from elsewhere</string>
+    <string name="more_group_add">Add to it</string>
+    <string name="more_group_app">This app</string>
+    <string name="more_projects">Ledgers</string>
+    <string name="more_projects_desc">Open, create, import or delete a ledger</string>
+    <string name="more_files">Files</string>
+    <string name="more_files_desc">Read and edit the ledger files themselves</string>
+    <string name="more_accounts">Accounts</string>
+    <string name="more_accounts_desc">Open an account, close one you no longer use</string>
+    <string name="more_entry_files">Entry files</string>
+    <string name="more_entry_files_desc">Which file each kind of entry is saved to</string>
+    <string name="more_documents">Documents</string>
+    <string name="more_documents_desc">Receipts and statements filed against entries</string>
+    <string name="more_backup">Backup</string>
+    <string name="more_backup_desc">Write a backup, restore one, or schedule them</string>
+    <string name="more_mirror">Mirror</string>
+    <string name="more_mirror_desc">Keep a copy in a folder you choose, kept in step</string>
+    <string name="more_remote">Remote</string>
+    <string name="more_remote_desc">Use a Fava server you host yourself</string>
+    <string name="more_sharing">Share on Wi-Fi</string>
+    <string name="more_sharing_desc">Open your Reports from another device on this Wi-Fi</string>
+    <string name="more_plugins">Plugins</string>
+    <string name="more_plugins_desc">Add checks, entries and report pages to your ledger</string>
+    <string name="more_appearance">Appearance</string>
+    <string name="more_appearance_desc">Theme, dark mode and colours</string>
+    <string name="more_scripts">Scripts</string>
+    <string name="more_scripts_desc">Run a Python script once against the open ledger</string>
+    <string name="more_licences">Licences</string>
+    <string name="more_licences_desc">This app\'s licence, and everything it is built on</string>
+    <string name="more_diagnostics">Diagnostics</string>
+    <string name="more_diagnostics_desc">What the app recorded, for reporting a problem</string>
+    <string name="more_about">About</string>
+    <string name="more_about_desc">Version, licence and contact</string>
+    <string name="more_restart_detail">Close Beanbook and open it again, reading your files afresh</string>
+    <string name="more_restart_describe">Restart the app. Closes Beanbook and opens it again</string>
+    <string name="remote_reports_failed">Reports could not be loaded</string>
+    <string name="health_read_failed">Could not read the ledger</string>
+    <string name="health_loading">Loading…</string>
+    <string name="health_no_errors">no errors</string>
+    <string name="health_in_balance">In balance</string>
+    <string name="health_needs_attention">Needs attention</string>
+    <string name="top_bar_switch_ledger">Switch ledger. Currently open: %1$s</string>
+    <string name="top_bar_back_to_more">Back to More</string>
+    <plurals name="health_transactions">
+        <item quantity="one">%1$d transaction</item>
+        <item quantity="other">%1$d transactions</item>
+    </plurals>
+    <plurals name="health_errors">
+        <item quantity="one">%1$d error</item>
+        <item quantity="other">%1$d errors</item>
+    </plurals>
+    <plurals name="health_extensions_failed">
+        <item quantity="one">%1$d extension failed</item>
+        <item quantity="other">%1$d extensions failed</item>
+    </plurals>
 </resources>

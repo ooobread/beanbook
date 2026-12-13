@@ -79,7 +79,7 @@ internal fun RemoteReportProblem(message: String, modifier: Modifier = Modifier)
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
     ) {
         androidx.compose.material3.Text(
-            "Reports could not be loaded",
+            stringResource(R.string.remote_reports_failed),
             style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
         )
         androidx.compose.material3.Text(
@@ -143,6 +143,7 @@ internal fun LedgerTopBar(
             // The caret is what says the title is a control; the description says what
             // tapping it does, so nothing depends on noticing the caret.
             val switchable = !adding && sectionTitle == null
+            val switchDescription = stringResource(R.string.top_bar_switch_ledger, projectName)
             Row(
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 modifier = if (switchable) {
@@ -152,7 +153,7 @@ internal fun LedgerTopBar(
                         .heightIn(min = 48.dp)
                         .padding(horizontal = 8.dp)
                         .semantics(mergeDescendants = true) {
-                            contentDescription = "Switch ledger. Currently open: $projectName"
+                            contentDescription = switchDescription
                         }
                 } else {
                     Modifier
@@ -243,11 +244,14 @@ internal fun LedgerTopBar(
 
                     // An arrow, which is what a person expects in this corner. AutoMirrored,
                     // so it points the other way in a right-to-left layout.
-                    NavigationAffordance.BACK -> IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.semantics { contentDescription = "Back to More" },
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                    NavigationAffordance.BACK -> {
+                        val backDescription = stringResource(R.string.top_bar_back_to_more)
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.semantics { contentDescription = backDescription },
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                        }
                     }
 
                     NavigationAffordance.NONE -> Unit
@@ -290,12 +294,15 @@ private fun HelpAction(help: io.github.pintofi.beanbook.app.about.HelpLink) {
 private fun HealthRule(healthy: Boolean) {
     val ledger = io.github.pintofi.beanbook.app.ui.theme.BeancountTheme.ledger
     val colour = if (healthy) ledger.rule else ledger.pending
+    val healthDescription = stringResource(
+        if (healthy) R.string.health_in_balance else R.string.health_needs_attention,
+    )
     androidx.compose.foundation.Canvas(
         modifier = Modifier
             .width(14.dp)
             .androidHeight()
             .semantics {
-                contentDescription = if (healthy) "In balance" else "Needs attention"
+                contentDescription = healthDescription
             },
     ) {
         val thickness = 2.5.dp.toPx()
@@ -373,44 +380,23 @@ internal fun MoreMenu(
     var touring by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     if (touring) io.github.pintofi.beanbook.app.about.TourSheet(onClose = { touring = false })
     val context = androidx.compose.ui.platform.LocalContext.current
-    val descriptions = mapOf(
-        MoreSection.PROJECTS to "Open, create, import or delete a ledger",
-        MoreSection.FILES to "Read and edit the ledger files themselves",
-        MoreSection.ACCOUNTS to "Open an account, close one you no longer use",
-        MoreSection.ENTRY_FILES to "Which file each kind of entry is saved to",
-        MoreSection.DOCUMENTS to "Receipts and statements filed against entries",
-        MoreSection.BACKUP to "Write a backup, restore one, or schedule them",
-        MoreSection.MIRROR to "Keep a copy in a folder you choose, kept in step",
-        MoreSection.REMOTE to "Use a Fava server you host yourself",
-        MoreSection.SHARING to "Open your Reports from another device on this Wi-Fi",
-        MoreSection.PLUGINS to "Add checks, entries and report pages to your ledger",
-        MoreSection.APPEARANCE to "Theme, dark mode and colours",
-        MoreSection.SCRIPTS to "Run a Python script once against the open ledger",
-        MoreSection.LICENCES to "This app's licence, and everything it is built on",
-        MoreSection.DIAGNOSTICS to "What the app recorded, for reporting a problem",
-        MoreSection.ABOUT to "Version, licence and contact",
-    )
-
-    // Every section is in both editions. Updates used to be the exception -- the Play build
-    // has no self-update anything, by policy, so the entry would have been a dead end -- but
-    // neither edition self-updates now, and both have a version worth showing.
     val sections = MoreSection.entries
 
     // Grouped by what a person came to do: thirteen rows of two-line text
     // read as one block, and the row you wanted was found by reading every label. Each group is
     // a folio; each row a target with its icon on a badge, the anchor the eye finds first.
     val groups = listOf(
-        "Your ledger" to listOf(
+        R.string.more_group_ledger to listOf(
             MoreSection.PROJECTS,
             MoreSection.ACCOUNTS,
             MoreSection.ENTRY_FILES,
             MoreSection.FILES,
             MoreSection.DOCUMENTS,
         ),
-        "Keep it safe" to listOf(MoreSection.BACKUP, MoreSection.MIRROR),
-        "Reach it from elsewhere" to listOf(MoreSection.REMOTE, MoreSection.SHARING),
-        "Add to it" to listOf(MoreSection.PLUGINS, MoreSection.SCRIPTS),
-        "This app" to listOf(
+        R.string.more_group_safe to listOf(MoreSection.BACKUP, MoreSection.MIRROR),
+        R.string.more_group_elsewhere to listOf(MoreSection.REMOTE, MoreSection.SHARING),
+        R.string.more_group_add to listOf(MoreSection.PLUGINS, MoreSection.SCRIPTS),
+        R.string.more_group_app to listOf(
             MoreSection.APPEARANCE,
             MoreSection.DIAGNOSTICS,
             MoreSection.LICENCES,
@@ -427,11 +413,12 @@ internal fun MoreMenu(
         // go looking for what the app can do, rather than over their ledger.
         io.github.pintofi.beanbook.app.about.EditionNotice()
         io.github.pintofi.beanbook.app.ui.FolioPage(modifier = Modifier.readableMeasureCentred()) {
-            groups.forEach { (heading, members) ->
-                val rows = if (heading == "This app") members + leftOver else members
-                io.github.pintofi.beanbook.app.ui.FolioHeading(heading)
+            groups.forEach { (headingRes, members) ->
+                val isAppGroup = headingRes == R.string.more_group_app
+                val rows = if (isAppGroup) members + leftOver else members
+                io.github.pintofi.beanbook.app.ui.FolioHeading(stringResource(headingRes))
                 io.github.pintofi.beanbook.app.ui.FolioGroup {
-                    if (heading == "This app") {
+                    if (isAppGroup) {
                         item {
                             io.github.pintofi.beanbook.app.ui.FolioRow(
                                 title = stringResource(R.string.help),
@@ -463,9 +450,11 @@ internal fun MoreMenu(
                     }
                     rows.forEach { entry ->
                         item {
+                            val title = stringResource(entry.labelRes())
+                            val detail = stringResource(entry.descriptionRes())
                             io.github.pintofi.beanbook.app.ui.FolioRow(
-                                title = entry.label,
-                                detail = descriptions[entry],
+                                title = title,
+                                detail = detail,
                                 icon = iconFor(entry),
                                 tone = if (entry == MoreSection.PROJECTS) {
                                     io.github.pintofi.beanbook.app.ui.FolioTone.ACCENT
@@ -474,7 +463,7 @@ internal fun MoreMenu(
                                 },
                                 opens = true,
                                 onClick = { onOpen(entry) },
-                                describe = "${entry.label}. ${descriptions[entry].orEmpty()}",
+                                describe = "$title. $detail",
                             )
                         }
                     }
@@ -487,10 +476,10 @@ internal fun MoreMenu(
                 item {
                     io.github.pintofi.beanbook.app.ui.FolioRow(
                         title = stringResource(R.string.restart_the_app),
-                        detail = "Close Beanbook and open it again, reading your files afresh",
+                        detail = stringResource(R.string.more_restart_detail),
                         icon = Icons.Filled.RestartAlt,
                         onClick = { confirmingRestart = true },
-                        describe = "Restart the app. Closes Beanbook and opens it again",
+                        describe = stringResource(R.string.more_restart_describe),
                     )
                 }
             }

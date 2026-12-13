@@ -505,10 +505,14 @@ internal fun LedgerApp(
             LedgerTopBar(
                 projectName = projects.firstOrNull { it.id == activeProjectId }?.title
                     ?: ledger?.title
-                    ?: "Beanbook",
-                health = ledgerHealth(engineStatus, ledger),
+                    ?: stringResource(R.string.app_name),
+                health = ledgerHealthText(engineStatus, ledger),
                 healthy = ledgerHealthy(ledger),
-                sectionTitle = if (selected == Surface.MORE) moreSection?.label else null,
+                sectionTitle = if (selected == Surface.MORE) {
+                    moreSection?.let { stringResource(it.labelRes()) }
+                } else {
+                    null
+                },
                 adding = adding,
                 editing = adding && editSession != null,
                 help = helpLink(selected, moreSection.takeIf { selected == Surface.MORE }, adding),
