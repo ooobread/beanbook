@@ -798,6 +798,11 @@
     <string name="github_import_auto_sync">Enable automatic GitHub sync</string>
     <string name="github_import_start_btn">Import ledger</string>
     <string name="github_import_found_files">Found %1$d files on %2$s.</string>
+    <string name="github_import_create_new_main">Create new main ledger file</string>
+    <string name="github_import_new_main_label">New main file name</string>
+    <string name="github_import_new_main_hint">e.g. android.bean</string>
+    <string name="github_import_include_existing">Include existing ledger (%1$s)</string>
+    <string name="github_import_new_main_note">The new main file will be created locally and pushed on your next GitHub sync.</string>
     <string name="widget_config_label">Which balances?</string>
     <string name="widget_balances_label">Account balances</string>
     <string name="widget_balance_title">Balance</string>
@@ -2447,7 +2452,6 @@
     <string name="github_import_downloading_progress">Downloading %1$d of %2$d files…</string>
     <string name="github_import_validating">Validating and importing files…</string>
     <string name="github_import_main_not_found">Main file %1$s was not found.</string>
-    <string name="github_import_no_beancount_files">No Beancount (.bean or .beancount) files were found in that repository.</string>
     <string name="github_save_invalid_repo">Could not save: enter a valid GitHub repository (owner/repo).</string>
     <string name="github_save_invalid_branch">Could not save: invalid branch name.</string>
     <string name="github_save_invalid_subpath">Could not save: invalid repository subfolder.</string>
@@ -2474,7 +2478,7 @@
     <string name="github_err_unauthorized">GitHub authentication failed. Check your Personal Access Token.</string>
     <string name="github_err_forbidden">GitHub refused access. Check repository permissions on your token.</string>
     <string name="github_err_rate_limited">GitHub API rate limit reached. Try again later or add a token.</string>
-    <string name="github_err_not_found">Repository or branch was not found on GitHub.</string>
+    <string name="github_err_not_found">Repository or branch was not found on GitHub. For private repos, check your PAT and Contents permission.</string>
     <string name="github_err_empty_repo">The GitHub repository is empty.</string>
     <string name="github_err_non_ff">GitHub received another commit while syncing. Please try again.</string>
     <string name="github_err_truncated_tree">The repository is too large for a single tree listing.</string>

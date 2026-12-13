@@ -35,6 +35,7 @@ import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.github.GitHubImportPreview
 import io.github.pintofi.beanbook.app.github.GitHubImportState
 import io.github.pintofi.beanbook.app.ui.theme.Measure
+import io.github.pintofi.beanbook.core.data.GitHubSyncScope
 
 /**
  * Modal wizard for cloning a Beancount repository from GitHub and binding it to GitHub sync.
@@ -57,14 +58,21 @@ fun GitHubImportHost(onImported: (String) -> Unit) {
     var subpathInput by remember { mutableStateOf("") }
     var tokenInput by remember { mutableStateOf("") }
     var chosenMain by remember { mutableStateOf("") }
+    var createNewMain by remember { mutableStateOf(false) }
+    var newMainName by remember { mutableStateOf("") }
+    var includeExistingMain by remember { mutableStateOf(true) }
     var titleInput by remember { mutableStateOf("") }
     var enableAutoSync by remember { mutableStateOf(true) }
 
     val currentPreview = (state as? GitHubImportState.Preview)?.preview
         ?: (state as? GitHubImportState.Error)?.backToPreview
-    LaunchedEffect(currentPreview?.headCommitSha) {
+    LaunchedEffect(currentPreview?.repoFullName, currentPreview?.headCommitSha) {
         if (currentPreview != null) {
+            val hasCandidates = currentPreview.mainCandidates.isNotEmpty()
             chosenMain = currentPreview.mainCandidates.firstOrNull().orEmpty()
+            createNewMain = !hasCandidates
+            newMainName = GitHubSyncScope.suggestNewMainFile(currentPreview.entriesByLocalPath.keys)
+            includeExistingMain = hasCandidates
             titleInput = currentPreview.suggestedTitle
         }
     }
@@ -101,7 +109,16 @@ fun GitHubImportHost(onImported: (String) -> Unit) {
                     is GitHubImportState.Preview -> ImportPreviewFields(
                         preview = current.preview,
                         chosenMain = chosenMain,
-                        onChooseMain = { chosenMain = it },
+                        onChooseMain = {
+                            chosenMain = it
+                            createNewMain = false
+                        },
+                        createNewMain = createNewMain,
+                        onSelectCreateNew = { createNewMain = true },
+                        newMainName = newMainName,
+                        onNewMainNameChange = { newMainName = it },
+                        includeExistingMain = includeExistingMain,
+                        onIncludeExistingChange = { includeExistingMain = it },
                         titleInput = titleInput,
                         onTitleChange = { titleInput = it },
                         enableAutoSync = enableAutoSync,
@@ -128,7 +145,16 @@ fun GitHubImportHost(onImported: (String) -> Unit) {
                             ImportPreviewFields(
                                 preview = current.backToPreview,
                                 chosenMain = chosenMain,
-                                onChooseMain = { chosenMain = it },
+                                onChooseMain = {
+                                    chosenMain = it
+                                    createNewMain = false
+                                },
+                                createNewMain = createNewMain,
+                                onSelectCreateNew = { createNewMain = true },
+                                newMainName = newMainName,
+                                onNewMainNameChange = { newMainName = it },
+                                includeExistingMain = includeExistingMain,
+                                onIncludeExistingChange = { includeExistingMain = it },
                                 titleInput = titleInput,
                                 onTitleChange = { titleInput = it },
                                 enableAutoSync = enableAutoSync,
@@ -152,17 +178,35 @@ fun GitHubImportHost(onImported: (String) -> Unit) {
 
                 is GitHubImportState.Preview -> Button(
                     onClick = {
-                        importer.importFromPreview(current.preview, chosenMain, titleInput, enableAutoSync)
+                        importer.importFromPreview(
+                            preview = current.preview,
+                            chosenMainPath = chosenMain,
+                            projectTitle = titleInput,
+                            enableAutoSync = enableAutoSync,
+                            createNewMain = createNewMain,
+                            newMainPath = newMainName,
+                            includeExistingMain = includeExistingMain,
+                        )
                     },
-                    enabled = chosenMain.isNotBlank(),
+                    enabled = if (createNewMain) newMainName.isNotBlank() else chosenMain.isNotBlank(),
                 ) { Text(stringResource(R.string.github_import_start_btn)) }
 
                 is GitHubImportState.Error -> {
                     val preview = current.backToPreview
                     if (preview != null) {
                         Button(
-                            onClick = { importer.importFromPreview(preview, chosenMain, titleInput, enableAutoSync) },
-                            enabled = chosenMain.isNotBlank(),
+                            onClick = {
+                                importer.importFromPreview(
+                                    preview = preview,
+                                    chosenMainPath = chosenMain,
+                                    projectTitle = titleInput,
+                                    enableAutoSync = enableAutoSync,
+                                    createNewMain = createNewMain,
+                                    newMainPath = newMainName,
+                                    includeExistingMain = includeExistingMain,
+                                )
+                            },
+                            enabled = if (createNewMain) newMainName.isNotBlank() else chosenMain.isNotBlank(),
                         ) { Text(stringResource(R.string.github_import_start_btn)) }
                     } else {
                         Button(
@@ -246,6 +290,12 @@ private fun ImportPreviewFields(
     preview: GitHubImportPreview,
     chosenMain: String,
     onChooseMain: (String) -> Unit,
+    createNewMain: Boolean,
+    onSelectCreateNew: () -> Unit,
+    newMainName: String,
+    onNewMainNameChange: (String) -> Unit,
+    includeExistingMain: Boolean,
+    onIncludeExistingChange: (Boolean) -> Unit,
     titleInput: String,
     onTitleChange: (String) -> Unit,
     enableAutoSync: Boolean,
@@ -268,18 +318,19 @@ private fun ImportPreviewFields(
     )
     Column {
         preview.mainCandidates.take(8).forEach { candidate ->
+            val selected = !createNewMain && candidate == chosenMain
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
                     .selectable(
-                        selected = candidate == chosenMain,
+                        selected = selected,
                         role = Role.RadioButton,
                         onClick = { onChooseMain(candidate) },
                     )
                     .padding(vertical = 4.dp),
             ) {
-                RadioButton(selected = candidate == chosenMain, onClick = null)
+                RadioButton(selected = selected, onClick = null)
                 Text(
                     candidate,
                     style = MaterialTheme.typography.bodyMedium,
@@ -287,6 +338,53 @@ private fun ImportPreviewFields(
                 )
             }
         }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectable(
+                    selected = createNewMain,
+                    role = Role.RadioButton,
+                    onClick = onSelectCreateNew,
+                )
+                .padding(vertical = 4.dp),
+        ) {
+            RadioButton(selected = createNewMain, onClick = null)
+            Text(
+                stringResource(R.string.github_import_create_new_main),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+    }
+    if (createNewMain) {
+        OutlinedTextField(
+            value = newMainName,
+            onValueChange = onNewMainNameChange,
+            label = { Text(stringResource(R.string.github_import_new_main_label)) },
+            placeholder = { Text(stringResource(R.string.github_import_new_main_hint)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        preview.mainCandidates.firstOrNull()?.let { baseMain ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    stringResource(R.string.github_import_include_existing, baseMain),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(checked = includeExistingMain, onCheckedChange = onIncludeExistingChange)
+            }
+        }
+        Text(
+            stringResource(R.string.github_import_new_main_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,

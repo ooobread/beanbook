@@ -745,6 +745,11 @@
     <string name="github_import_auto_sync">导入后开启自动同步</string>
     <string name="github_import_start_btn">开始导入</string>
     <string name="github_import_found_files">在 %2$s 中发现 %1$d 个可同步文件。</string>
+    <string name="github_import_create_new_main">新建主账本文件</string>
+    <string name="github_import_new_main_label">新主账本文件名</string>
+    <string name="github_import_new_main_hint">例如 android.bean</string>
+    <string name="github_import_include_existing">引入已有主账本（%1$s）</string>
+    <string name="github_import_new_main_note">将在本地创建新主文件，并在下次与 GitHub 同步时自动推送到仓库。</string>
     <string name="widget_config_label">选择要显示的账户余额</string>
     <string name="widget_balances_label">账户余额</string>
     <string name="widget_balance_title">余额</string>
@@ -2330,7 +2335,6 @@
     <string name="github_import_downloading_progress">正在下载 %1$d / %2$d 个文件…</string>
     <string name="github_import_validating">正在校验并导入账本文件…</string>
     <string name="github_import_main_not_found">未找到主入口文件 %1$s。</string>
-    <string name="github_import_no_beancount_files">该仓库中未找到任何 Beancount（.bean 或 .beancount）文件。</string>
     <string name="github_save_invalid_repo">无法保存：请输入有效的 GitHub 仓库（owner/repo）。</string>
     <string name="github_save_invalid_branch">无法保存：分支名称无效。</string>
     <string name="github_save_invalid_subpath">无法保存：仓库子目录路径无效。</string>
@@ -2357,7 +2361,7 @@
     <string name="github_err_unauthorized">GitHub 认证失败，请检查个人访问令牌（PAT）。</string>
     <string name="github_err_forbidden">GitHub 拒绝访问，请检查令牌的仓库权限。</string>
     <string name="github_err_rate_limited">已触发 GitHub API 速率限制，请稍后重试或添加令牌。</string>
-    <string name="github_err_not_found">在 GitHub 上未找到该仓库或分支。</string>
+    <string name="github_err_not_found">在 GitHub 上未找到该仓库或分支。若为私有仓库，请确认已填入 PAT 且勾选了该仓库与 Contents 权限。</string>
     <string name="github_err_empty_repo">该 GitHub 仓库为空。</string>
     <string name="github_err_non_ff">同步期间 GitHub 收到了新提交，请重试。</string>
     <string name="github_err_truncated_tree">仓库文件过多，超出单次目录读取上限。</string>

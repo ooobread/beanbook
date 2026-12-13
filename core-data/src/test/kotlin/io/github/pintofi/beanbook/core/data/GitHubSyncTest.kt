@@ -168,4 +168,27 @@ class GitHubSyncTest {
         val bin = GitHubTextDiff.compute(byteArrayOf(0, 1, 2), "text".toByteArray())
         assertTrue(bin is GitHubTextDiff.DiffResult.Binary)
     }
+
+    @Test
+    fun `new main file helpers validate names, suggest defaults, and generate content`() {
+        assertEquals("android.bean", GitHubSyncScope.normalizeNewMainFile("android", listOf("main.bean")).getOrThrow())
+        assertEquals(
+            "devices/pixel.bean",
+            GitHubSyncScope.normalizeNewMainFile("devices\\pixel", listOf("main.bean")).getOrThrow(),
+        )
+        assertTrue(GitHubSyncScope.normalizeNewMainFile("main.bean", listOf("main.bean")).isFailure)
+        assertTrue(GitHubSyncScope.normalizeNewMainFile("../evil", emptyList()).isFailure)
+
+        assertEquals("main.bean", GitHubSyncScope.suggestNewMainFile(emptyList()))
+        assertEquals("android.bean", GitHubSyncScope.suggestNewMainFile(listOf("main.bean")))
+        assertEquals("beanbook.bean", GitHubSyncScope.suggestNewMainFile(listOf("main.bean", "android.bean")))
+
+        val wrapped = GitHubSyncScope.buildNewMainContent("My \"Ledger\"", "devices/android.bean", "main.bean", "CNY")
+        assertTrue("option \"title\" \"My \\\"Ledger\\\"\"" in wrapped)
+        assertTrue("include \"../main.bean\"" in wrapped)
+
+        val standalone = GitHubSyncScope.buildNewMainContent("Fresh", "main.bean", null, "CNY")
+        assertTrue("option \"operating_currency\" \"CNY\"" in standalone)
+        assertFalse("include " in standalone)
+    }
 }

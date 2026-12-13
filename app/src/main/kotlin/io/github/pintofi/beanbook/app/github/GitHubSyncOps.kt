@@ -202,12 +202,27 @@ internal object GitHubSyncOps {
         requestedBranch: String,
         subpath: String,
         token: CharArray?,
-        context: Context? = null,
     ): GitHubImportPreview {
         val repoInfo = api.getRepo(owner, repo, token)
         val branch = requestedBranch.ifEmpty { repoInfo.defaultBranch }
-        val headSha = api.getBranchHeadSha(owner, repo, branch, token)
-            ?: throw GitHubApiException(GitHubApiException.Kind.NOT_FOUND, "Branch $branch not found")
+        val headSha = try {
+            api.getBranchHeadSha(owner, repo, branch, token)
+        } catch (err: GitHubApiException) {
+            if (err.kind == GitHubApiException.Kind.EMPTY_REPOSITORY) {
+                return GitHubImportPreview(
+                    ref = GitHubRepoRef(owner, repo, branch, subpath),
+                    repoFullName = repoInfo.fullName,
+                    isPrivate = repoInfo.isPrivate,
+                    headCommitSha = "",
+                    mainCandidates = emptyList(),
+                    suggestedTitle = repo,
+                    entriesByLocalPath = emptyMap(),
+                    canPush = repoInfo.canPush,
+                )
+            }
+            throw err
+        } ?: throw GitHubApiException(GitHubApiException.Kind.NOT_FOUND, "Branch $branch not found")
+
         val tree = api.getCommitTree(owner, repo, headSha, token).tree
         val scopedEntries = LinkedHashMap<String, GitHubTreeEntry>()
         tree.entries.forEach { entry ->
@@ -217,13 +232,7 @@ internal object GitHubSyncOps {
             }
         }
         val candidates = GitHubSyncScope.rankMainCandidates(scopedEntries.keys)
-        if (candidates.isEmpty()) {
-            error(
-                context?.getString(R.string.github_import_no_beancount_files)
-                    ?: "No Beancount (.bean or .beancount) files were found in that repository.",
-            )
-        }
-        val mainEntry = scopedEntries[candidates.first()]
+        val mainEntry = candidates.firstOrNull()?.let { scopedEntries[it] }
         val extraRoots = mainEntry?.let { entry ->
             runCatching { api.getBlobBytes(owner, repo, entry.sha, token) }.getOrNull()
                 ?.let { GitHubSyncScope.documentRootsFromMain(it.toString(Charsets.UTF_8)) }
@@ -244,6 +253,7 @@ internal object GitHubSyncOps {
             mainCandidates = candidates,
             suggestedTitle = repo,
             entriesByLocalPath = scopedEntries,
+            canPush = repoInfo.canPush,
         )
     }
 

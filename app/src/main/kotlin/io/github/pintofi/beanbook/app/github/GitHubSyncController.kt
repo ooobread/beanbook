@@ -143,6 +143,7 @@ class GitHubSyncController(
             return
         }
         val tokenCopy = tokenInput?.takeIf { it.isNotEmpty() }?.copyOf()
+            ?: settings.project?.let { settings.readToken(it) }
         val branch = branchInput.trim()
         scope.launch {
             _testing.value = true

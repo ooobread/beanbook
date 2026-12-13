@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.localized
 import io.github.pintofi.beanbook.core.data.GitHubRepoRef
+import io.github.pintofi.beanbook.core.data.GitHubSyncScope
 import io.github.pintofi.beanbook.core.data.GitHubSyncSnapshot
 import io.github.pintofi.beanbook.core.data.GitHubSyncState
 import io.github.pintofi.beanbook.core.data.GitHubTreeEntry
@@ -13,6 +14,8 @@ import io.github.pintofi.beanbook.core.data.ProjectImporter
 import io.github.pintofi.beanbook.core.data.ProjectRegistry
 import io.github.pintofi.beanbook.core.data.ProjectWorkspace
 import java.io.File
+import java.util.Currency
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +32,7 @@ data class GitHubImportPreview(
     val mainCandidates: List<String>,
     val suggestedTitle: String,
     internal val entriesByLocalPath: Map<String, GitHubTreeEntry>,
+    val canPush: Boolean = false,
 )
 
 sealed interface GitHubImportState {
@@ -117,7 +121,7 @@ class GitHubImportController(
         val outcome = withContext(Dispatchers.IO) {
             runCatching {
                 GitHubSyncOps.inspectRepository(
-                    api, owner, repo, requestedBranch, subpath, pendingImportToken, context,
+                    api, owner, repo, requestedBranch, subpath, pendingImportToken,
                 )
             }
         }
@@ -132,8 +136,21 @@ class GitHubImportController(
         chosenMainPath: String,
         projectTitle: String,
         enableAutoSync: Boolean,
+        createNewMain: Boolean = false,
+        newMainPath: String = "",
+        includeExistingMain: Boolean = true,
     ) {
-        scope.launch { importFromPreviewBlocking(preview, chosenMainPath, projectTitle, enableAutoSync) }
+        scope.launch {
+            importFromPreviewBlocking(
+                preview = preview,
+                chosenMainPath = chosenMainPath,
+                projectTitle = projectTitle,
+                enableAutoSync = enableAutoSync,
+                createNewMain = createNewMain,
+                newMainPath = newMainPath,
+                includeExistingMain = includeExistingMain,
+            )
+        }
     }
 
     internal suspend fun importFromPreviewBlocking(
@@ -141,6 +158,9 @@ class GitHubImportController(
         chosenMainPath: String,
         projectTitle: String,
         enableAutoSync: Boolean,
+        createNewMain: Boolean = false,
+        newMainPath: String = "",
+        includeExistingMain: Boolean = true,
     ): String? {
         val downloadingMsg = context?.getString(R.string.github_import_downloading)
             ?: "Downloading ledger files from GitHub…"
@@ -148,19 +168,43 @@ class GitHubImportController(
         val tokenCopy = pendingImportToken?.copyOf()
         val outcome = withContext(Dispatchers.IO) {
             runCatching {
-                val filesBytes = GitHubSyncOps.fetchRepositoryFiles(
-                    api, preview, tokenCopy, cacheDir, nowMs(), context,
-                ) {
-                    _importState.value = GitHubImportState.Importing(it)
+                val remoteBytes = if (preview.entriesByLocalPath.isEmpty()) {
+                    emptyMap()
+                } else {
+                    GitHubSyncOps.fetchRepositoryFiles(
+                        api, preview, tokenCopy, cacheDir, nowMs(), context,
+                    ) {
+                        _importState.value = GitHubImportState.Importing(it)
+                    }
+                }
+                val resolvedTitle = projectTitle.ifBlank { preview.suggestedTitle }
+                val (filesToImport, effectiveMain) = if (createNewMain) {
+                    val normalizedMain = GitHubSyncScope
+                        .normalizeNewMainFile(newMainPath, remoteBytes.keys)
+                        .getOrThrow()
+                    val basePath = if (includeExistingMain) preview.mainCandidates.firstOrNull() else null
+                    val currency = runCatching {
+                        Currency.getInstance(Locale.getDefault()).currencyCode
+                    }.getOrDefault("USD")
+                    val content = GitHubSyncScope.buildNewMainContent(
+                        title = resolvedTitle,
+                        newMainPath = normalizedMain,
+                        includeBasePath = basePath,
+                        defaultCurrency = currency,
+                    )
+                    val newBytes = content.toByteArray(Charsets.UTF_8)
+                    (remoteBytes + (normalizedMain to newBytes)) to normalizedMain
+                } else {
+                    remoteBytes to chosenMainPath
                 }
                 val validatingMsg = context?.getString(R.string.github_import_validating)
                     ?: "Validating and importing files…"
                 _importState.value = GitHubImportState.Importing(validatingMsg)
-                val id = ProjectRegistry.idFor(projectTitle.ifBlank { preview.suggestedTitle }, workspace.takenIds())
-                val source = GitHubSyncOps.mapImportSource(filesBytes)
-                when (val result = ProjectImporter(workspace).import(source, id, chosenMainPath)) {
+                val id = ProjectRegistry.idFor(resolvedTitle, workspace.takenIds())
+                val source = GitHubSyncOps.mapImportSource(filesToImport)
+                when (val result = ProjectImporter(workspace).import(source, id, effectiveMain)) {
                     is ImportResult.Imported -> {
-                        val hashes = filesBytes.mapValues { (_, bytes) -> GitObjectHash.blobSha1(bytes) }
+                        val remoteHashes = remoteBytes.mapValues { (_, bytes) -> GitObjectHash.blobSha1(bytes) }
                         val cfg = GitHubSyncConfig(
                             owner = preview.ref.owner,
                             repo = preview.ref.repo,
@@ -168,12 +212,12 @@ class GitHubImportController(
                             subpath = preview.ref.subpath,
                             autoSync = enableAutoSync,
                             syncOnResume = enableAutoSync,
-                            lastSyncAtEpochMs = nowMs(),
-                            lastCommitSha = preview.headCommitSha,
+                            lastSyncAtEpochMs = if (preview.headCommitSha.isNotEmpty()) nowMs() else null,
+                            lastCommitSha = preview.headCommitSha.ifBlank { null },
                         )
                         settings.saveConfig(id, cfg)
                         if (tokenCopy != null && tokenCopy.isNotEmpty()) settings.saveToken(id, tokenCopy)
-                        state.write(id, GitHubSyncSnapshot(preview.headCommitSha, hashes))
+                        state.write(id, GitHubSyncSnapshot(preview.headCommitSha.ifBlank { null }, remoteHashes))
                         id
                     }
                     is ImportResult.Rejected -> {
@@ -181,8 +225,8 @@ class GitHubImportController(
                         error(context?.let { problem.localized(it) } ?: problem.describe())
                     }
                     is ImportResult.NoLedgerFound -> error(
-                        context?.getString(R.string.github_import_main_not_found, chosenMainPath)
-                            ?: "Main file $chosenMainPath was not found.",
+                        context?.getString(R.string.github_import_main_not_found, effectiveMain)
+                            ?: "Main file $effectiveMain was not found.",
                     )
                 }
             }

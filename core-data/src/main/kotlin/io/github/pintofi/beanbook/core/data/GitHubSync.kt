@@ -222,6 +222,78 @@ object GitHubSyncScope {
             else -> 4
         }
     }
+
+    /**
+     * Validates and normalizes a new main file name entered during GitHub import.
+     * Appends `.bean` if no `.bean` / `.beancount` extension is supplied and checks for collisions.
+     */
+    fun normalizeNewMainFile(raw: String, existingLocalPaths: Collection<String>): Result<String> {
+        val trimmed = raw.trim().replace('\\', '/').trimStart('/')
+        if (trimmed.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Enter a file name for the new main ledger."))
+        }
+        if (trimmed.any { it.isISOControl() || it in "\"\\*?[]" }) {
+            return Result.failure(
+                IllegalArgumentException("Leave out quotes, backslashes and the characters * ? [ ]."),
+            )
+        }
+        val fileName = trimmed.substringAfterLast('/')
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        val normalized = if (ext in LEDGER_EXTENSIONS) trimmed else "$trimmed.bean"
+        if (!isSafeRelativePath(normalized)) {
+            return Result.failure(IllegalArgumentException("Enter a valid relative file path."))
+        }
+        if (existingLocalPaths.any { it.equals(normalized, ignoreCase = true) }) {
+            return Result.failure(IllegalArgumentException("\"$normalized\" already exists in this repository."))
+        }
+        return Result.success(normalized)
+    }
+
+    /** Suggests a non-conflicting default name for a newly created main file during GitHub import. */
+    fun suggestNewMainFile(existingLocalPaths: Collection<String>): String {
+        val candidates = if (rankMainCandidates(existingLocalPaths).isEmpty()) {
+            listOf("main.bean", "ledger.bean", "android.bean")
+        } else {
+            listOf("android.bean", "beanbook.bean", "mobile.bean")
+        }
+        val taken = existingLocalPaths.map { it.lowercase(Locale.ROOT) }.toSet()
+        return candidates.firstOrNull { it.lowercase(Locale.ROOT) !in taken } ?: "beanbook-main.bean"
+    }
+
+    /** Generates Beancount content for a new main file, optionally including an existing root file. */
+    fun buildNewMainContent(
+        title: String,
+        newMainPath: String,
+        includeBasePath: String?,
+        defaultCurrency: String = "USD",
+    ): String {
+        val safeTitle = title.ifBlank { "Beanbook Ledger" }
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+        val safeCurrency = defaultCurrency.trim().ifEmpty { "USD" }
+        return buildString {
+            appendLine("option \"title\" \"$safeTitle\"")
+            if (includeBasePath != null) {
+                val includeTarget = relativeIncludePath(newMainPath, includeBasePath)
+                appendLine()
+                appendLine("include \"$includeTarget\"")
+            } else {
+                appendLine("option \"operating_currency\" \"$safeCurrency\"")
+            }
+        }
+    }
+
+    private fun relativeIncludePath(fromFile: String, toFile: String): String {
+        val fromDirs = fromFile.split('/').dropLast(1)
+        val toParts = toFile.split('/')
+        var common = 0
+        while (common < fromDirs.size && common < toParts.size - 1 && fromDirs[common] == toParts[common]) {
+            common += 1
+        }
+        val ups = List(fromDirs.size - common) { ".." }
+        val rest = toParts.drop(common)
+        return (ups + rest).joinToString("/")
+    }
 }
 
 /** Persisted baseline of the last completed GitHub sync for one project. */

@@ -30,7 +30,6 @@ class ProjectFileWritesTest {
         "app/MainActivity.kt" to 2, // debug-only test hooks, behind BuildConfig.DEBUG
         "app/ScreenWiring.kt" to 1, // the raw editor save reloads the main file; the write is EditorController's
         "app/github/GitHubSyncEngine.kt" to 1, // calls writer.delete(); all ledger writes go through ProjectWriter
-        "app/github/GitHubSyncOps.kt" to 1, // deletes temp zipball in cacheDir; never writes project files
         "app/mirror/MirrorController.kt" to 11, // Mirror's own state; ledger files go through the writer
         "app/onboarding/NewLedgerSetup.kt" to 6, // the setup draft, outside the project tree
         "app/storage/SafBridge.kt" to 1, // copies out to a folder the person chose
