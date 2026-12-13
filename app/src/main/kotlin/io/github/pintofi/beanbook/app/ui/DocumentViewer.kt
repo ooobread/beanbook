@@ -1,6 +1,5 @@
 package io.github.pintofi.beanbook.app.ui
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.graphics.pdf.PdfRenderer
@@ -37,7 +36,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -112,18 +110,37 @@ fun DocumentViewer(
 }
 
 /** What opening a file came to: its pages, or the reason there are none. */
+private sealed interface OpenFailure {
+    data class Missing(val fileName: String) : OpenFailure
+    data object NotPdfOrImage : OpenFailure
+    data object EmptyPdf : OpenFailure
+    data object PasswordPdf : OpenFailure
+    data class BadPdf(val detail: String?) : OpenFailure
+}
+
 private sealed interface Opened {
     data object Opening : Opened
     data class Pdf(val source: PdfSource) : Opened
     data class Picture(val bitmap: ImageBitmap) : Opened
-    data class Failed(val reason: String) : Opened
+    data class Failed(val reason: OpenFailure) : Opened
+}
+
+@Composable
+private fun OpenFailure.localized(): String = when (this) {
+    is OpenFailure.Missing -> stringResource(R.string.viewer_err_missing, fileName)
+    OpenFailure.NotPdfOrImage -> stringResource(R.string.viewer_err_not_pdf_or_img)
+    OpenFailure.EmptyPdf -> stringResource(R.string.viewer_err_empty_pdf)
+    OpenFailure.PasswordPdf -> stringResource(R.string.viewer_err_password_pdf)
+    is OpenFailure.BadPdf -> stringResource(
+        R.string.viewer_err_bad_pdf,
+        detail ?: stringResource(R.string.viewer_err_damaged_file),
+    )
 }
 
 @Composable
 private fun DocumentPages(file: File) {
-    val context = LocalContext.current
     val opened by produceState<Opened>(Opened.Opening, file.path, file.length()) {
-        value = withContext(Dispatchers.IO) { open(context, file) }
+        value = withContext(Dispatchers.IO) { open(file) }
     }
     val current = opened
     DisposableEffect(current) {
@@ -133,7 +150,7 @@ private fun DocumentPages(file: File) {
     when (current) {
         Opened.Opening -> StatusLine(stringResource(R.string.viewer_opening), modifier = Modifier.padding(24.dp))
         is Opened.Failed -> Text(
-            stringResource(R.string.viewer_cannot_show, current.reason),
+            stringResource(R.string.viewer_cannot_show, current.reason.localized()),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(24.dp),
         )
@@ -294,13 +311,13 @@ internal fun pdfBitmapSize(pageWidth: Int, pageHeight: Int): PdfBitmapSize? {
     return PdfBitmapSize(w, h)
 }
 
-private fun open(context: Context, file: File): Opened {
+private fun open(file: File): Opened {
     if (!file.isFile) {
-        return Opened.Failed(context.getString(R.string.viewer_err_missing, file.name))
+        return Opened.Failed(OpenFailure.Missing(file.name))
     }
     if (!file.name.endsWith(".pdf", ignoreCase = true)) {
         val bitmap = io.github.pintofi.beanbook.app.documents.Photos.decodeUpright(file, maxEdge = PAGE_WIDTH * 2)
-            ?: return Opened.Failed(context.getString(R.string.viewer_err_not_pdf_or_img))
+            ?: return Opened.Failed(OpenFailure.NotPdfOrImage)
         return Opened.Picture(bitmap.asImageBitmap())
     }
     return try {
@@ -309,7 +326,7 @@ private fun open(context: Context, file: File): Opened {
             val source = PdfSource(descriptor)
             if (source.pageCount == 0) {
                 source.close()
-                Opened.Failed(context.getString(R.string.viewer_err_empty_pdf))
+                Opened.Failed(OpenFailure.EmptyPdf)
             } else {
                 Opened.Pdf(source)
             }
@@ -322,11 +339,10 @@ private fun open(context: Context, file: File): Opened {
         }
     } catch (error: SecurityException) {
         Log.w(TAG, "PDF is protected", error)
-        Opened.Failed(context.getString(R.string.viewer_err_password_pdf))
+        Opened.Failed(OpenFailure.PasswordPdf)
     } catch (error: java.io.IOException) {
         Log.w(TAG, "PDF could not be opened", error)
-        val detail = error.message ?: context.getString(R.string.viewer_err_damaged_file)
-        Opened.Failed(context.getString(R.string.viewer_err_bad_pdf, detail))
+        Opened.Failed(OpenFailure.BadPdf(error.message))
     }
 }
 

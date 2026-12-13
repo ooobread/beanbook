@@ -43,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -56,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import io.github.pintofi.beanbook.app.documents.PageReviewActions
 import io.github.pintofi.beanbook.core.domain.CapturedPages
 import io.github.pintofi.beanbook.core.domain.PageEdit
+import io.github.pintofi.beanbook.core.domain.PageStyle
 import io.github.pintofi.beanbook.core.domain.UndoOffer
 import io.github.pintofi.beanbook.core.domain.apply
 import io.github.pintofi.beanbook.core.domain.offersUndo
@@ -94,8 +94,8 @@ fun PageReviewScreen(
     /** Said once when the screen opens, such as that a page was retaken. */
     notice: String? = null,
 ) {
-    val context = LocalContext.current
     val latest by rememberUpdatedState(pages)
+    val undoLabel = stringResource(R.string.undo)
     val pager = androidx.compose.foundation.pager.rememberPagerState(
         initialPage = startAt.coerceIn(0, (pages.size - 1).coerceAtLeast(0)),
     ) { latest.size }
@@ -135,7 +135,7 @@ fun PageReviewScreen(
             if (message != null) {
                 val result = snackbar.showSnackbar(
                     message = message,
-                    actionLabel = if (offer != null) context.getString(R.string.undo) else null,
+                    actionLabel = if (offer != null) undoLabel else null,
                     duration = SnackbarDuration.Long,
                 )
                 if (result == SnackbarResult.ActionPerformed && offer != null) {
@@ -198,6 +198,7 @@ fun PageReviewScreen(
     val removePageCd = stringResource(R.string.scanner_remove_page_cd, shown + 1)
     val moreActionsCd = stringResource(R.string.review_more_actions_cd)
     val titleUnderBar = LocalDensity.current.fontScale >= LARGE_FONT
+    val pageRemovedMessage = stringResource(R.string.review_page_removed, shown + 1)
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -214,7 +215,7 @@ fun PageReviewScreen(
                         onClick = {
                             edit(
                                 PageEdit.Remove(shown),
-                                context.getString(R.string.review_page_removed, shown + 1),
+                                pageRemovedMessage,
                             )
                         },
                         enabled = !pages.isEmpty,
@@ -325,7 +326,10 @@ private fun ReviewBody(
     onRetake: (() -> Unit)?,
     onAddPage: (() -> Unit)?,
 ) {
-    val context = LocalContext.current
+    val styleLabels = PageStyle.entries.associateWith { stringResource(it.labelRes()) }
+    val restyleMessages = PageStyle.entries.associateWith {
+        stringResource(R.string.review_restyle_all_done, styleLabels.getValue(it))
+    }
     val controls: @Composable () -> Unit = {
         StyleSection(
             shown = shown,
@@ -333,11 +337,7 @@ private fun ReviewBody(
             onRestyle = { onEdit(PageEdit.Restyle(shown, it), null) },
             onRestyleAll = {
                 val style = pages.pages[shown].style
-                val styleName = context.getString(style.labelRes())
-                onEdit(
-                    PageEdit.RestyleAll(style),
-                    context.getString(R.string.review_restyle_all_done, styleName),
-                )
+                onEdit(PageEdit.RestyleAll(style), restyleMessages.getValue(style))
             },
         )
         PageTools(

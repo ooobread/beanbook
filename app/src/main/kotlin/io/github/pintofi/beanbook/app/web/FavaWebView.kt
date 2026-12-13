@@ -393,6 +393,9 @@ fun FavaWebView(
         FavaTheme.script(scheme, dark, ledger)
     }
     val currentTheme = androidx.compose.runtime.rememberUpdatedState(themeScript)
+    val rendererGoneMessage = androidx.compose.runtime.rememberUpdatedState(
+        androidx.compose.ui.res.stringResource(R.string.webview_renderer_gone),
+    )
 
     // Whether Fava is working on something right now: a document load,
     // from onPageStarted to onPageFinished, or one of Fava's own in-page navigations, which load
@@ -476,7 +479,7 @@ fun FavaWebView(
                             rebuilds.intValue += 1
                             // A server the user hosts has no retry of its own to fall back on.
                             if (retained == null) {
-                                onLoadProblem(context.getString(R.string.webview_renderer_gone))
+                                onLoadProblem(rendererGoneMessage.value)
                             }
                         },
                         // The local server is retried; a server the user hosts is reported at once.

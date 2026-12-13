@@ -290,14 +290,16 @@ private fun FiguresCard(
         Spacer(Modifier.height(Measure.snug))
         // The same three bases as Fava's top-right switch, and the same one Balances uses:
         // a figure on this page and its account on that one are always on the same basis.
-        val context = LocalContext.current
         val valuationLabels = Valuation.entries.associateWith { stringResource(it.labelRes()) }
+        val valuationDescriptions = Valuation.entries.associateWith {
+            stringResource(R.string.home_show_figures_cd, valuationLabels.getValue(it))
+        }
         ConnectedChoiceRow(
             options = Valuation.entries,
             selected = valuation,
             onSelect = onValuation,
             label = { valuationLabels.getValue(it) },
-            describe = { context.getString(R.string.home_show_figures_cd, valuationLabels.getValue(it)) },
+            describe = { valuationDescriptions.getValue(it) },
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(Measure.gap))

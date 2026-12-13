@@ -1016,8 +1016,8 @@
     <string name="entry_edit_text_cd">该记录在账本文件中的原始文本</string>
     <string name="entry_edit_text_note">仅当 Beancount 仍能正常解析该文件时才会保存。</string>
     <string name="entry_draft_picked_up">已恢复上次未完成的编辑。</string>
-    <string name="flag_other_hint">单个大写字母，或 &amp; # ? %</string>
-    <string name="flag_other_cd">其他标记：单个大写字母，或 &amp; # ? % 之一</string>
+    <string name="flag_other_hint" formatted="false">单个大写字母，或 &amp; # ? %</string>
+    <string name="flag_other_cd" formatted="false">其他标记：单个大写字母，或 &amp; # ? % 之一</string>
     <string name="flag_cleared_btn">已核对 *</string>
     <string name="flag_pending_btn">待定 !</string>
     <string name="flag_other_value_btn">其他 %1$s</string>
@@ -1111,7 +1111,7 @@
     <string name="ledger_in_balance">账目平衡</string>
     <string name="ledger_in_balance_cd">账目平衡。账本现已无错误加载。</string>
     <string name="problem_invalid_date">“%1$s”不是 YYYY-MM-DD 格式的日期</string>
-    <string name="problem_flag_empty">其他标记不能为空；请输入一个大写字母，或 &amp; # ? % 之一</string>
+    <string name="problem_flag_empty" formatted="false">其他标记不能为空；请输入一个大写字母，或 &amp; # ? % 之一</string>
     <string name="problem_flag_too_long">“%1$s”超过一个字符；标记必须是单个字符</string>
     <string name="problem_flag_lowercase">“%1$s”不能作为标记；标记须为大写字母，请输入“%2$s”</string>
     <string name="problem_flag_invalid">“%1$s”不能作为标记；请使用大写字母 A–Z，或 &amp; # ? %% 之一</string>

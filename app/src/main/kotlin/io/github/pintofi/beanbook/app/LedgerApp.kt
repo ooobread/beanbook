@@ -615,6 +615,7 @@ internal fun LedgerApp(
                 Modifier.background(MaterialTheme.colorScheme.background),
             ) {
             KeptPage(pages, key = if (shownAdding) null else pageKey(shownSurface, shownSection)) {
+            val keptEntryWaiting = stringResource(R.string.kept_entry_waiting)
             SurfaceContent(
                 stamped = stampShowing,
                 selected = shownSurface,
@@ -646,7 +647,7 @@ internal fun LedgerApp(
                         // The form would start from this entry and the kept one would be written over unseen.
                         android.widget.Toast.makeText(
                             context,
-                            context.getString(R.string.kept_entry_waiting),
+                            keptEntryWaiting,
                             android.widget.Toast.LENGTH_LONG,
                         ).show()
                     } else {

@@ -206,7 +206,7 @@ fun ScannerScreen(
     // retake whose page has moved or gone since it was chosen falls back to adding.
     val latestPages by androidx.compose.runtime.rememberUpdatedState(pages)
     val target = chosenTarget.checkedAgainst(pages)
-    var notice by remember { mutableStateOf<String?>(null) }
+    var retakenPage by remember { mutableStateOf<Int?>(null) }
 
     /** The page in a photograph, and its style unless the person has already chosen one. */
     fun inspect(file: File): PageInspection =
@@ -233,7 +233,7 @@ fun ScannerScreen(
             tries += 1
         }
         chosenTarget = ScanTarget.Append
-        notice = context.getString(R.string.scanner_page_retaken, retaking.index + 1)
+        retakenPage = retaking.index + 1
         previewing = retaking.index
     }
 
@@ -894,13 +894,13 @@ fun ScannerScreen(
             review = review,
             onDone = onDone,
             backLabel = stringResource(R.string.scanner_back_camera_cd),
-            onBack = { previewing = null; notice = null },
+            onBack = { previewing = null; retakenPage = null },
             onRetake = { retaking ->
                 chosenTarget = ScanTarget.Replace(retaking, batch.pages[retaking].source)
                 previewing = null
             },
             onAddPage = { previewing = null },
-            notice = notice,
+            notice = retakenPage?.let { stringResource(R.string.scanner_page_retaken, it) },
         )
     }
 }

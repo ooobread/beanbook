@@ -103,9 +103,10 @@ fun BalancesScreen(
             )
         }
         LedgerFilterBar()
-        BasisChoice(describe = {
-            context.getString(R.string.balances_show_cd, context.getString(it.labelRes()))
-        })
+        val basisDescriptions = Valuation.entries.associateWith {
+            stringResource(R.string.balances_show_cd, stringResource(it.labelRes()))
+        }
+        BasisChoice(describe = { basisDescriptions.getValue(it) })
 
         if (filtering) {
             FiltersSheet(

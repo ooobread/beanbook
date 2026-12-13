@@ -1,8 +1,6 @@
 package io.github.pintofi.beanbook.app.ui
 
 import io.github.pintofi.beanbook.app.R
-import io.github.pintofi.beanbook.app.localizedRemoteMessage
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +27,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.pintofi.beanbook.core.engine.EngineStatus
 import io.github.pintofi.beanbook.engine.remote.RemoteAddress
+import io.github.pintofi.beanbook.engine.remote.RemoteException
+import io.github.pintofi.beanbook.engine.remote.RemoteFailure
 import io.github.pintofi.beanbook.engine.remote.ServerCapabilities
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
@@ -162,7 +162,7 @@ fun RemoteScreen(
             is EngineStatus.Failed ->
                 Notice(NoticeTone.PROBLEM) {
                     Text(
-                        status.localizedRemoteMessage(LocalContext.current),
+                        status.localizedMessage(),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -297,3 +297,31 @@ private fun ServerCapabilities.localized(): String = buildList {
     beancountVersion?.let { add(stringResource(R.string.remote_version_beancount, it)) }
     if (favaVersion == null) add(stringResource(R.string.remote_version_unknown))
 }.joinToString(" · ")
+
+@Composable
+private fun EngineStatus.Failed.localizedMessage(): String {
+    val remote = (cause as? RemoteException)?.failure
+    if (remote != null) {
+        return when (remote) {
+            is RemoteFailure.CertificateRejected -> stringResource(R.string.remote_err_cert)
+            is RemoteFailure.Unreachable -> stringResource(R.string.remote_err_unreachable)
+            is RemoteFailure.Unauthorised -> stringResource(R.string.remote_err_unauthorised, remote.status)
+            is RemoteFailure.Rejected -> stringResource(R.string.remote_err_rejected, remote.status)
+            is RemoteFailure.Unexpected -> {
+                val detail = when (remote.detail) {
+                    "not connected to a server yet" -> stringResource(R.string.remote_err_not_connected_detail)
+                    "the server's answer was too large" -> stringResource(R.string.remote_err_answer_too_large)
+                    else -> remote.detail
+                }
+                stringResource(R.string.remote_err_unexpected, detail)
+            }
+        }
+    }
+    val prefix = "Something went wrong talking to the server: "
+    return if (message.startsWith(prefix)) {
+        val detail = message.removePrefix(prefix).removeSuffix(".")
+        stringResource(R.string.remote_err_unexpected, detail)
+    } else {
+        message
+    }
+}

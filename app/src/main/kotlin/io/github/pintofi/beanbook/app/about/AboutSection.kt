@@ -84,11 +84,16 @@ fun AboutSection(onOpenLicences: () -> Unit, modifier: Modifier = Modifier) {
         return
     }
 
-    val version = remember {
+    val versionInfo = remember(context) {
         runCatching {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            context.getString(R.string.about_version_build, info.versionName.orEmpty(), info.longVersionCode)
-        }.getOrDefault(context.getString(R.string.about_version_unknown))
+            info.versionName.orEmpty() to info.longVersionCode
+        }.getOrNull()
+    }
+    val version = if (versionInfo != null) {
+        stringResource(R.string.about_version_build, versionInfo.first, versionInfo.second)
+    } else {
+        stringResource(R.string.about_version_unknown)
     }
 
     // Named from the same generated manifest the Licences screen reads, so the two cannot

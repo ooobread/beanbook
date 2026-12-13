@@ -33,9 +33,10 @@ internal fun BasisChoice(
     val store = remember(context) { ValuationPreference(context) }
     val basis by store.flow.collectAsState()
     val labels = Valuation.entries.associateWith { stringResource(it.labelRes()) }
-    val defaultDescribe: (Valuation) -> String = {
-        context.getString(R.string.basis_show_cd, labels.getValue(it))
+    val defaultDescriptions = Valuation.entries.associateWith {
+        stringResource(R.string.basis_show_cd, labels.getValue(it))
     }
+    val defaultDescribe: (Valuation) -> String = { defaultDescriptions.getValue(it) }
     ConnectedChoiceRow(
         options = Valuation.entries,
         selected = basis,

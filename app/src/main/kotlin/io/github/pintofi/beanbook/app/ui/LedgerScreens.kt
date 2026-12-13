@@ -332,9 +332,10 @@ fun JournalScreen(
         }
     } else {
         EntryFilterBar(snapshot)
-        BasisChoice(describe = {
-            context.getString(R.string.journal_show_amounts_cd, context.getString(it.labelRes()))
-        })
+        val basisDescriptions = Valuation.entries.associateWith {
+            stringResource(R.string.journal_show_amounts_cd, stringResource(it.labelRes()))
+        }
+        BasisChoice(describe = { basisDescriptions.getValue(it) })
     }
 
     if (confirmingDelete) {

@@ -1070,8 +1070,8 @@
     <string name="entry_edit_text_cd">The text of this entry, as it is written in your ledger file</string>
     <string name="entry_edit_text_note">Saved only if Beancount still accepts the file.</string>
     <string name="entry_draft_picked_up">Picked up where you left off.</string>
-    <string name="flag_other_hint">One capital letter, or &amp; # ? %</string>
-    <string name="flag_other_cd">Other flag: one capital letter, or one of &amp; # ? %</string>
+    <string name="flag_other_hint" formatted="false">One capital letter, or &amp; # ? %</string>
+    <string name="flag_other_cd" formatted="false">Other flag: one capital letter, or one of &amp; # ? %</string>
     <string name="flag_cleared_btn">Cleared *</string>
     <string name="flag_pending_btn">Pending !</string>
     <string name="flag_other_value_btn">Other %1$s</string>
@@ -1165,7 +1165,7 @@
     <string name="ledger_in_balance">In balance</string>
     <string name="ledger_in_balance_cd">In balance. The ledger loads with no errors again.</string>
     <string name="problem_invalid_date">\"%1$s\" is not a date in YYYY-MM-DD form</string>
-    <string name="problem_flag_empty">The other flag is empty; type one capital letter, or one of &amp; # ? %</string>
+    <string name="problem_flag_empty" formatted="false">The other flag is empty; type one capital letter, or one of &amp; # ? %</string>
     <string name="problem_flag_too_long">\"%1$s\" is more than one character; a flag is a single character</string>
     <string name="problem_flag_lowercase">\"%1$s\" cannot be a flag; flags are capital letters, so type \"%2$s\"</string>
     <string name="problem_flag_invalid">\"%1$s\" cannot be a flag; use a capital letter from A to Z, or one of &amp; # ? %%</string>
