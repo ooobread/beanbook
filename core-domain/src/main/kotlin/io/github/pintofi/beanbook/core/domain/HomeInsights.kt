@@ -79,9 +79,26 @@ data class SpendingReport(
     val previousTotal: Amount?,
     val categories: List<CategorySpend>,
     val ignoredCurrencies: List<String>,
+    val extraTotal: Amount? = null,
 ) {
     val isEmpty: Boolean get() = categories.isEmpty()
 }
+
+/**
+ * Net balance, income and spending (including any configured extra accounts such as installments)
+ * over a single [SpendingPeriod], in one reporting currency.
+ */
+data class CashFlowReport(
+    val period: SpendingPeriod,
+    val currency: String,
+    val balance: Amount,
+    val income: Amount,
+    val spending: Amount,
+    val extraSpending: Amount?,
+    val previousBalance: Amount?,
+    val ignoredCurrencies: List<String>,
+    val isEmpty: Boolean,
+)
 
 /**
  * What the app knows needs a person, in one place.
@@ -106,11 +123,34 @@ object HomeInsights {
     const val CATEGORY_DEPTH = 2
 
     /**
+     * Resolves the active extra spending account prefixes: an explicit user override wins over
+     * the ledger's `beanbook-option` defaults; `null` follows the ledger.
+     */
+    fun effectiveSpendingAccounts(override: List<String>?, ledgerDefaults: List<String>): List<String> =
+        normalizeAccountPrefixes(override ?: ledgerDefaults)
+
+    /**
+     * Candidate liability account prefixes (grouped up to [CATEGORY_DEPTH] segments) plus any
+     * currently selected custom prefixes, sorted for display in Home customisation.
+     */
+    fun extraSpendingCandidates(
+        ledger: LedgerSnapshot,
+        selected: List<String> = emptyList(),
+    ): List<String> {
+        val liabilitiesRoot = ledger.accountNames.liabilities
+        val fromLedger = ledger.accounts
+            .filter { !it.isClosed && isUnder(it.name, liabilitiesRoot) }
+            .map { category(it.name) }
+        return (fromLedger + normalizeAccountPrefixes(selected))
+            .distinct()
+            .sorted()
+    }
+
+    /**
      * Spending per category over [period], with the same window a period earlier.
      *
-     * Only postings under the ledger's own expenses tree, and only ones carrying an amount:
-     * an interpolated leg is filled in by Beancount before this sees it, and a posting with
-     * no amount at all is not a number anybody can total.
+     * Counts postings under the ledger's expenses tree plus any configured [extraAccounts]
+     * (such as installment liability accounts), and only ones carrying an amount.
      */
     fun spending(
         ledger: LedgerSnapshot,
@@ -118,13 +158,16 @@ object HomeInsights {
         today: LocalDate,
         topCategories: Int = DEFAULT_CATEGORIES,
         valuation: Valuation = Valuation.UNITS,
+        extraAccounts: List<String> = emptyList(),
     ): SpendingReport {
         val root = ledger.accountNames.expenses
+        val normalizedExtra = normalizeAccountPrefixes(extraAccounts)
         val now = period.range(today)
         val before = period.previousRange(today)
 
         val current = mutableMapOf<String, MutableMap<String, BigDecimal>>()
         val past = mutableMapOf<String, MutableMap<String, BigDecimal>>()
+        val extraCurrent = mutableMapOf<String, BigDecimal>()
         val seenCurrencies = mutableMapOf<String, BigDecimal>()
         val book = PriceBook(ledger.rates)
         val operating = ledger.operatingCurrencies.firstOrNull()
@@ -137,23 +180,23 @@ object HomeInsights {
                 else -> return@forEach
             }
             entry.postings.forEach { posting ->
-                if (!posting.account.startsWith("$root:") && posting.account != root) return@forEach
-                // On the chosen basis: units as written, the cost they were bought at,
-                // or their value at the latest price in the operating currency.
+                val inExpenses = isUnder(posting.account, root)
+                val inExtra = !inExpenses && matchesAny(posting.account, normalizedExtra)
+                if (!inExpenses && !inExtra) return@forEach
                 val amount = valuation.ofPosting(posting, book, operating) ?: return@forEach
                 val category = category(posting.account)
                 bucket.getOrPut(category) { mutableMapOf() }
                     .merge(amount.currency, amount.number, BigDecimal::add)
                 if (bucket === current) {
                     seenCurrencies.merge(amount.currency, amount.number.abs(), BigDecimal::add)
+                    if (inExtra) {
+                        extraCurrent.merge(amount.currency, amount.number, BigDecimal::add)
+                    }
                 }
             }
         }
 
-        // One currency, chosen the way the ledger would choose it.
-        val currency = ledger.operatingCurrencies.firstOrNull()
-            ?: seenCurrencies.maxByOrNull { it.value }?.key
-            ?: ""
+        val currency = resolveCurrency(ledger, seenCurrencies)
         if (currency.isEmpty()) {
             return SpendingReport(period, "", Amount(BigDecimal.ZERO, "USD"), null, emptyList(), emptyList())
         }
@@ -173,9 +216,6 @@ object HomeInsights {
                     account = account,
                     amount = Amount(value, currency),
                     previous = pastTotals[account]?.let { Amount(it, currency) }
-                        // Zero, not null, when the period before holds this ledger at all:
-                        // "nothing last month" is a comparison, and hiding it would read as
-                        // "no data" for a category that is genuinely new.
                         ?: if (pastTotals.isEmpty()) null else Amount(BigDecimal.ZERO, currency),
                 )
             }
@@ -191,6 +231,119 @@ object HomeInsights {
             },
             categories = categories,
             ignoredCurrencies = seenCurrencies.keys.filterNot { it == currency }.sorted(),
+            extraTotal = if (normalizedExtra.isEmpty()) {
+                null
+            } else {
+                Amount(extraCurrent[currency] ?: BigDecimal.ZERO, currency)
+            },
+        )
+    }
+
+    /**
+     * Net balance, income and spending over [period], aligning with
+     * `-(Income + Expenses + extraSpendingAccounts)` so installment accounts can be reflected
+     * on the home surface.
+     */
+    fun cashFlow(
+        ledger: LedgerSnapshot,
+        period: SpendingPeriod,
+        today: LocalDate,
+        valuation: Valuation = Valuation.UNITS,
+        extraSpendingAccounts: List<String> = emptyList(),
+    ): CashFlowReport {
+        val incomeRoot = ledger.accountNames.income
+        val expensesRoot = ledger.accountNames.expenses
+        val normalizedExtra = normalizeAccountPrefixes(extraSpendingAccounts)
+        val now = period.range(today)
+        val before = period.previousRange(today)
+
+        val currentIncome = mutableMapOf<String, BigDecimal>()
+        val pastIncome = mutableMapOf<String, BigDecimal>()
+        val currentSpending = mutableMapOf<String, BigDecimal>()
+        val pastSpending = mutableMapOf<String, BigDecimal>()
+        val currentExtra = mutableMapOf<String, BigDecimal>()
+        val seenCurrencies = mutableMapOf<String, BigDecimal>()
+        val book = PriceBook(ledger.rates)
+        val operating = ledger.operatingCurrencies.firstOrNull()
+        var hasCurrentActivity = false
+        var hasPastActivity = false
+
+        ledger.journal.forEach { entry ->
+            val date = runCatching { LocalDate.parse(entry.date) }.getOrNull() ?: return@forEach
+            val isNow = date in now
+            val isBefore = !isNow && date in before
+            if (!isNow && !isBefore) return@forEach
+
+            entry.postings.forEach { posting ->
+                val inIncome = isUnder(posting.account, incomeRoot)
+                val inExpenses = !inIncome && isUnder(posting.account, expensesRoot)
+                val inExtra = !inIncome && !inExpenses && matchesAny(posting.account, normalizedExtra)
+                if (!inIncome && !inExpenses && !inExtra) return@forEach
+                val amount = valuation.ofPosting(posting, book, operating) ?: return@forEach
+
+                if (isNow) {
+                    hasCurrentActivity = true
+                    seenCurrencies.merge(amount.currency, amount.number.abs(), BigDecimal::add)
+                    if (inIncome) {
+                        currentIncome.merge(amount.currency, amount.number.negate(), BigDecimal::add)
+                    } else {
+                        currentSpending.merge(amount.currency, amount.number, BigDecimal::add)
+                        if (inExtra) {
+                            currentExtra.merge(amount.currency, amount.number, BigDecimal::add)
+                        }
+                    }
+                } else {
+                    hasPastActivity = true
+                    if (inIncome) {
+                        pastIncome.merge(amount.currency, amount.number.negate(), BigDecimal::add)
+                    } else {
+                        pastSpending.merge(amount.currency, amount.number, BigDecimal::add)
+                    }
+                }
+            }
+        }
+
+        val currency = resolveCurrency(ledger, seenCurrencies)
+        if (currency.isEmpty() || !hasCurrentActivity) {
+            val fallback = if (currency.isEmpty()) "USD" else currency
+            return CashFlowReport(
+                period = period,
+                currency = currency,
+                balance = Amount(BigDecimal.ZERO, fallback),
+                income = Amount(BigDecimal.ZERO, fallback),
+                spending = Amount(BigDecimal.ZERO, fallback),
+                extraSpending = null,
+                previousBalance = null,
+                ignoredCurrencies = emptyList(),
+                isEmpty = true,
+            )
+        }
+
+        val incomeAmt = currentIncome[currency] ?: BigDecimal.ZERO
+        val spendingAmt = currentSpending[currency] ?: BigDecimal.ZERO
+        val balanceAmt = incomeAmt.subtract(spendingAmt)
+        val extraAmt = if (normalizedExtra.isEmpty()) {
+            null
+        } else {
+            Amount(currentExtra[currency] ?: BigDecimal.ZERO, currency)
+        }
+        val prevBalance = if (!hasPastActivity) {
+            null
+        } else {
+            val pInc = pastIncome[currency] ?: BigDecimal.ZERO
+            val pSpd = pastSpending[currency] ?: BigDecimal.ZERO
+            Amount(pInc.subtract(pSpd), currency)
+        }
+        return CashFlowReport(
+            period = period,
+            currency = currency,
+            balance = Amount(balanceAmt, currency),
+            income = Amount(incomeAmt, currency),
+            spending = Amount(spendingAmt, currency),
+            extraSpending = extraAmt,
+            previousBalance = prevBalance,
+            ignoredCurrencies = seenCurrencies.keys.filterNot { it == currency }.sorted(),
+            isEmpty = false,
         )
     }
 
@@ -299,6 +452,22 @@ object HomeInsights {
 
     private fun category(account: String): String =
         account.split(':').take(CATEGORY_DEPTH).joinToString(":")
+
+    private fun isUnder(account: String, prefix: String): Boolean =
+        account == prefix || account.startsWith("$prefix:")
+
+    private fun matchesAny(account: String, prefixes: List<String>): Boolean =
+        prefixes.any { isUnder(account, it) }
+
+    private fun normalizeAccountPrefixes(prefixes: List<String>): List<String> =
+        prefixes.map { it.trim().trimEnd(':') }.filter { it.isNotEmpty() }.distinct()
+
+    private fun resolveCurrency(
+        ledger: LedgerSnapshot,
+        seenCurrencies: Map<String, BigDecimal>,
+    ): String = ledger.operatingCurrencies.firstOrNull()
+        ?: seenCurrencies.maxByOrNull { it.value }?.key
+        ?: ""
 
     /** Enough to see the shape of a month without becoming a report. */
     const val DEFAULT_CATEGORIES = 5

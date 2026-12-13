@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -104,9 +105,16 @@ class HomeCardsTest {
         show()
 
         compose.onNodeWithText("Where the money went").assertIsDisplayed()
-        compose.onNodeWithText("210.00 USD").assertIsDisplayed()
+        compose.onAllNodesWithText("210.00 USD").onFirst().assertIsDisplayed()
         compose.onNodeWithContentDescription("Food, 150.00 USD").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Transport, 60.00 USD").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun periodBalanceCardShowsNetBalanceAndTotals() {
+        show()
+
+        compose.onNodeWithText("Period balance").assertIsDisplayed()
+        compose.onNodeWithText("-210.00 USD").assertIsDisplayed()
     }
 
     @Test fun spendingComparesWithThePeriodBefore() {
@@ -192,7 +200,7 @@ class HomeCardsTest {
 
         // August's 100.00 is inside a 30-day window ending 2026-09-11 and outside "this
         // month", so the total changes to prove the period is really being used.
-        compose.onNodeWithText("310.00 USD").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("310.00 USD").onFirst().performScrollTo().assertIsDisplayed()
         assertEquals(SpendingPeriod.LAST_30_DAYS, store.read().period)
     }
 

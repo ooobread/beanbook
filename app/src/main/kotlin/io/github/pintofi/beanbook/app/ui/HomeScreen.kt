@@ -38,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -135,11 +136,26 @@ fun HomeScreen(
 
     @Composable
     fun Card(card: HomeCard, snapshot: LedgerSnapshot) {
+        val extraAccounts = remember(current.extraSpendingAccounts, snapshot.spendingIncludeAccounts) {
+            HomeInsights.effectiveSpendingAccounts(
+                current.extraSpendingAccounts,
+                snapshot.spendingIncludeAccounts,
+            )
+        }
         when (card) {
             HomeCard.FIGURES -> FiguresCard(snapshot, hideAmounts, valuation, onOpenBalances) {
                 valuationStore.write(it)
             }
-            HomeCard.SPENDING -> SpendingCard(snapshot, current, hideAmounts, today, valuation, onOpenJournal)
+            HomeCard.CASH_FLOW -> CashFlowCard(snapshot, current, extraAccounts, hideAmounts, today, valuation)
+            HomeCard.SPENDING -> SpendingCard(
+                snapshot,
+                current,
+                extraAccounts,
+                hideAmounts,
+                today,
+                valuation,
+                onOpenJournal,
+            )
             HomeCard.ATTENTION -> AttentionCard(
                 stamped = stamped,
                 ledger = snapshot,
@@ -221,6 +237,7 @@ fun HomeScreen(
     if (customising) {
         CustomiseHomeSheet(
             layout = current,
+            ledger = ledger,
             onApply = { apply(it) },
             onDismiss = { customising = false },
         )
@@ -426,6 +443,154 @@ private fun shown(value: String?, hideAmounts: Boolean): String = when {
 }
 
 /**
+ * Period net balance, income and spending, optionally including extra accounts such as
+ * installment liabilities.
+ */
+@Composable
+private fun CashFlowCard(
+    ledger: LedgerSnapshot,
+    layout: HomePreferences.Layout,
+    extraAccounts: List<String>,
+    hideAmounts: Boolean,
+    today: LocalDate,
+    valuation: Valuation,
+) {
+    val report = remember(ledger, layout.period, extraAccounts, today, valuation) {
+        HomeInsights.cashFlow(ledger, layout.period, today, valuation, extraAccounts)
+    }
+    RuledColumn {
+        LedgerHeading(stringResource(R.string.home_cash_flow_title)) {
+            Text(
+                stringResource(layout.period.labelRes()),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        if (report.isEmpty) {
+            Text(
+                stringResource(R.string.home_cash_flow_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@RuledColumn
+        }
+
+        val balanceColor = when {
+            hideAmounts -> Color.Unspecified
+            report.balance.number.signum() > 0 -> BeancountTheme.ledger.positive
+            report.balance.number.signum() < 0 -> BeancountTheme.ledger.negative
+            else -> Color.Unspecified
+        }
+        MoneyText(
+            money(report.balance, ledger.format, hideAmounts),
+            style = LedgerType.figure.copy(textAlign = TextAlign.Start),
+            color = balanceColor,
+            textAlign = TextAlign.Start,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            stringResource(R.string.home_cash_flow_balance_label),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = Measure.tight),
+        )
+
+        Spacer(Modifier.height(Measure.gap))
+        val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+        val paper = MaterialTheme.colorScheme.background
+        val band = MaterialTheme.colorScheme.surfaceContainerLow
+        val incomeTile: @Composable (Modifier) -> Unit = { tile ->
+            SupportingFigure(
+                label = stringResource(R.string.home_cash_flow_income_label),
+                value = money(report.income, ledger.format, hideAmounts),
+                modifier = tile,
+            )
+        }
+        val spendingTile: @Composable (Modifier) -> Unit = { tile ->
+            SupportingFigure(
+                label = stringResource(R.string.home_cash_flow_spending_label),
+                value = money(report.spending, ledger.format, hideAmounts),
+                modifier = tile,
+            )
+        }
+        if (stacked) {
+            Column(modifier = Modifier.fillMaxWidth().background(band)) {
+                incomeTile(Modifier.fillMaxWidth())
+                LedgerHairline(Modifier.padding(horizontal = Measure.indent))
+                spendingTile(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(band)
+                    .drawBehind {
+                        val seam = Measure.hairline.toPx()
+                        drawRect(
+                            color = paper,
+                            topLeft = androidx.compose.ui.geometry.Offset(size.width / 2f - seam / 2f, 0f),
+                            size = androidx.compose.ui.geometry.Size(seam, size.height),
+                        )
+                    },
+            ) {
+                incomeTile(Modifier.weight(1f))
+                spendingTile(Modifier.weight(1f))
+            }
+        }
+
+        if (extraAccounts.isNotEmpty()) {
+            ExtraAccountsCaption(extraAccounts, report.extraSpending, ledger.format, hideAmounts)
+        }
+        if (layout.compare && report.previousBalance != null) {
+            val against = periodAgainstLabel(layout.period)
+            Text(
+                stringResource(
+                    R.string.home_cash_flow_previous,
+                    against,
+                    money(report.previousBalance, ledger.format, hideAmounts),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = Measure.snug),
+            )
+        }
+        if (report.ignoredCurrencies.isNotEmpty()) {
+            Notice(NoticeTone.QUIET, modifier = Modifier.padding(top = Measure.snug)) {
+                Text(
+                    stringResource(
+                        R.string.home_cash_flow_not_counted,
+                        report.ignoredCurrencies.joinToString(", "),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtraAccountsCaption(
+    extraAccounts: List<String>,
+    extraAmount: io.github.pintofi.beanbook.core.domain.Amount?,
+    format: LedgerFormat,
+    hideAmounts: Boolean,
+) {
+    val names = extraAccounts.joinToString(", ") { it.substringAfter(':') }
+    val text = if (extraAmount != null) {
+        stringResource(R.string.home_extra_accounts_included, names, money(extraAmount, format, hideAmounts))
+    } else {
+        stringResource(R.string.home_extra_accounts_included_plain, names)
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = Measure.snug),
+    )
+}
+
+/**
  * Where the money went, by category, against the period before.
  *
  * A bar per category rather than a chart: the question is which two or three categories the
@@ -437,13 +602,14 @@ private fun shown(value: String?, hideAmounts: Boolean): String = when {
 private fun SpendingCard(
     ledger: LedgerSnapshot,
     layout: HomePreferences.Layout,
+    extraAccounts: List<String>,
     hideAmounts: Boolean,
     today: LocalDate,
     valuation: Valuation,
     onOpenJournal: () -> Unit,
 ) {
-    val report = remember(ledger, layout.period, layout.categories, today, valuation) {
-        HomeInsights.spending(ledger, layout.period, today, layout.categories, valuation)
+    val report = remember(ledger, layout.period, layout.categories, extraAccounts, today, valuation) {
+        HomeInsights.spending(ledger, layout.period, today, layout.categories, valuation, extraAccounts)
     }
     RuledColumn {
         LedgerHeading(stringResource(R.string.home_spending_title)) {
@@ -478,6 +644,9 @@ private fun SpendingCard(
                     modifier = Modifier.padding(top = Measure.tight),
                 )
             }
+        }
+        if (extraAccounts.isNotEmpty()) {
+            ExtraAccountsCaption(extraAccounts, report.extraTotal, ledger.format, hideAmounts)
         }
 
         Spacer(Modifier.height(Measure.gap))
@@ -840,6 +1009,7 @@ private fun PendingCard(
 @Composable
 private fun CustomiseHomeSheet(
     layout: HomePreferences.Layout,
+    ledger: LedgerSnapshot?,
     onApply: (HomePreferences.Layout) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -847,6 +1017,8 @@ private fun CustomiseHomeSheet(
     var period by remember(layout) { mutableStateOf(layout.period) }
     var categories by remember(layout) { mutableStateOf(layout.categories) }
     var compare by remember(layout) { mutableStateOf(layout.compare) }
+    var extraOverride by remember(layout) { mutableStateOf(layout.extraSpendingAccounts) }
+    var customPrefix by remember { mutableStateOf("") }
 
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -912,7 +1084,7 @@ private fun CustomiseHomeSheet(
                 }
             }
 
-            if (HomeCard.SPENDING in cards) {
+            if (HomeCard.SPENDING in cards || HomeCard.CASH_FLOW in cards) {
                 val periodShortLabels = SpendingPeriod.entries.associateWith { stringResource(it.shortLabelRes()) }
                 val periodFullLabels = SpendingPeriod.entries.associateWith { stringResource(it.labelRes()) }
                 val fewerCd = stringResource(R.string.home_fewer_categories_cd)
@@ -937,42 +1109,44 @@ private fun CustomiseHomeSheet(
                             )
                         }
                     }
-                    item {
-                        // Fewer, then more: minus before plus, the order a stepper reads in, and
-                        // with the count between them where the eye checks it.
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = Measure.rowMinHeight)
-                                .padding(start = Measure.indent, end = Measure.tight),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                stringResource(R.string.home_categories_shown),
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.weight(1f),
-                            )
-                            IconButton(
-                                onClick = {
-                                    categories = (categories - 1).coerceAtLeast(HomePreferences.MIN_CATEGORIES)
-                                },
-                                enabled = categories > HomePreferences.MIN_CATEGORIES,
-                                modifier = Modifier.semantics { contentDescription = fewerCd },
-                            ) { Icon(Icons.Filled.Remove, contentDescription = null) }
-                            Text(
-                                "$categories",
-                                style = LedgerType.row,
-                                modifier = Modifier.semantics {
-                                    contentDescription = categoriesCountCd
-                                },
-                            )
-                            IconButton(
-                                onClick = {
-                                    categories = (categories + 1).coerceAtMost(HomePreferences.MAX_CATEGORIES)
-                                },
-                                enabled = categories < HomePreferences.MAX_CATEGORIES,
-                                modifier = Modifier.semantics { contentDescription = moreCd },
-                            ) { Icon(Icons.Filled.Add, contentDescription = null) }
+                    if (HomeCard.SPENDING in cards) {
+                        item {
+                            // Fewer, then more: minus before plus, the order a stepper reads in, and
+                            // with the count between them where the eye checks it.
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = Measure.rowMinHeight)
+                                    .padding(start = Measure.indent, end = Measure.tight),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    stringResource(R.string.home_categories_shown),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(
+                                    onClick = {
+                                        categories = (categories - 1).coerceAtLeast(HomePreferences.MIN_CATEGORIES)
+                                    },
+                                    enabled = categories > HomePreferences.MIN_CATEGORIES,
+                                    modifier = Modifier.semantics { contentDescription = fewerCd },
+                                ) { Icon(Icons.Filled.Remove, contentDescription = null) }
+                                Text(
+                                    "$categories",
+                                    style = LedgerType.row,
+                                    modifier = Modifier.semantics {
+                                        contentDescription = categoriesCountCd
+                                    },
+                                )
+                                IconButton(
+                                    onClick = {
+                                        categories = (categories + 1).coerceAtMost(HomePreferences.MAX_CATEGORIES)
+                                    },
+                                    enabled = categories < HomePreferences.MAX_CATEGORIES,
+                                    modifier = Modifier.semantics { contentDescription = moreCd },
+                                ) { Icon(Icons.Filled.Add, contentDescription = null) }
+                            }
                         }
                     }
                     item {
@@ -983,6 +1157,13 @@ private fun CustomiseHomeSheet(
                         )
                     }
                 }
+                ExtraAccountsSection(
+                    ledger = ledger,
+                    extraOverride = extraOverride,
+                    customPrefix = customPrefix,
+                    onCustomPrefixChange = { customPrefix = it },
+                    onExtraOverrideChange = { extraOverride = it },
+                )
             }
 
             val saveShowsCd = stringResource(R.string.home_save_shows_cd)
@@ -1001,6 +1182,7 @@ private fun CustomiseHomeSheet(
                                 period = period,
                                 categories = categories,
                                 compare = compare,
+                                extraSpendingAccounts = extraOverride,
                             ),
                         )
                         onDismiss()
@@ -1009,6 +1191,90 @@ private fun CustomiseHomeSheet(
                 ) { Text(stringResource(R.string.save)) }
             }
         }
+    }
+}
+
+@Composable
+private fun ExtraAccountsSection(
+    ledger: LedgerSnapshot?,
+    extraOverride: List<String>?,
+    customPrefix: String,
+    onCustomPrefixChange: (String) -> Unit,
+    onExtraOverrideChange: (List<String>?) -> Unit,
+) {
+    val ledgerDefaults = ledger?.spendingIncludeAccounts.orEmpty()
+    val selectedExtra = HomeInsights.effectiveSpendingAccounts(extraOverride, ledgerDefaults)
+    val candidates = ledger?.let { HomeInsights.extraSpendingCandidates(it, selectedExtra) } ?: selectedExtra
+
+    FolioHeading(stringResource(R.string.home_extra_accounts_heading))
+    FolioNote(stringResource(R.string.home_extra_accounts_note))
+    FolioGroup {
+        if (candidates.isEmpty()) {
+            item {
+                FolioBody {
+                    Text(
+                        stringResource(R.string.home_extra_accounts_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            candidates.forEach { prefix ->
+                item {
+                    val checked = prefix in selectedExtra
+                    FolioCheckRow(
+                        title = prefix,
+                        checked = checked,
+                        onCheckedChange = { on ->
+                            val next = if (on) {
+                                (selectedExtra + prefix).distinct()
+                            } else {
+                                selectedExtra.filterNot { it == prefix }
+                            }
+                            onExtraOverrideChange(next)
+                        },
+                        describe = stringResource(R.string.home_extra_accounts_toggle_cd, prefix),
+                    )
+                }
+            }
+        }
+        item {
+            FolioBody {
+                val cleaned = customPrefix.trim().trimEnd(':')
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Measure.snug),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = customPrefix,
+                        onValueChange = onCustomPrefixChange,
+                        label = { Text(stringResource(R.string.home_extra_accounts_input_label)) },
+                        placeholder = { Text(stringResource(R.string.home_extra_accounts_input_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            if (cleaned.isNotEmpty()) {
+                                onExtraOverrideChange((selectedExtra + cleaned).distinct())
+                                onCustomPrefixChange("")
+                            }
+                        },
+                        enabled = cleaned.isNotEmpty(),
+                    ) { Text(stringResource(R.string.home_extra_accounts_add_btn)) }
+                }
+                if (extraOverride != null && ledgerDefaults.isNotEmpty()) {
+                    OutlinedButton(onClick = { onExtraOverrideChange(null) }) {
+                        Text(stringResource(R.string.home_extra_accounts_reset))
+                    }
+                }
+            }
+        }
+    }
+    if (extraOverride == null && ledgerDefaults.isNotEmpty()) {
+        FolioNote(stringResource(R.string.home_extra_accounts_from_ledger))
     }
 }
 
@@ -1028,6 +1294,15 @@ private fun money(
 ): String = if (hideAmounts) "•••" else format.format(amount)
 
 @Composable
+private fun periodAgainstLabel(period: SpendingPeriod): String = stringResource(
+    when (period) {
+        SpendingPeriod.THIS_MONTH -> R.string.spending_against_last_month
+        SpendingPeriod.LAST_30_DAYS -> R.string.spending_against_prev_30_days
+        SpendingPeriod.THIS_YEAR -> R.string.spending_against_last_year
+    },
+)
+
+@Composable
 private fun changeLine(
     total: io.github.pintofi.beanbook.core.domain.Amount,
     previous: io.github.pintofi.beanbook.core.domain.Amount,
@@ -1036,13 +1311,7 @@ private fun changeLine(
     period: SpendingPeriod,
 ): String {
     val difference = total.number.subtract(previous.number)
-    val against = stringResource(
-        when (period) {
-            SpendingPeriod.THIS_MONTH -> R.string.spending_against_last_month
-            SpendingPeriod.LAST_30_DAYS -> R.string.spending_against_prev_30_days
-            SpendingPeriod.THIS_YEAR -> R.string.spending_against_last_year
-        },
-    )
+    val against = periodAgainstLabel(period)
     if (difference.signum() == 0) return stringResource(R.string.spending_same_as, against)
     val shown = money(
         io.github.pintofi.beanbook.core.domain.Amount(difference.abs(), total.currency),

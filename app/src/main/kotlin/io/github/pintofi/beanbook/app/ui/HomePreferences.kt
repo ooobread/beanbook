@@ -7,6 +7,7 @@ import io.github.pintofi.beanbook.core.domain.SpendingPeriod
 /** One thing Home can show. The order of this list is the default order on screen. */
 enum class HomeCard(val label: String, val description: String) {
     FIGURES("Headline figures", "Net worth, income and expenses"),
+    CASH_FLOW("Period balance", "Net balance, income and spending for the period"),
     SPENDING("Where the money went", "By category, against the period before"),
     ATTENTION("Needs attention", "Errors, documents and the mirror, in one place"),
     PENDING("Uncleared and pending", "Everything the file marks with !"),
@@ -34,6 +35,7 @@ class HomePreferences(private val context: Context) {
         val period: SpendingPeriod = SpendingPeriod.THIS_MONTH,
         val categories: Int = HomeInsights.DEFAULT_CATEGORIES,
         val compare: Boolean = true,
+        val extraSpendingAccounts: List<String>? = null,
     )
 
     fun read(): Layout = runCatching {
@@ -49,6 +51,13 @@ class HomePreferences(private val context: Context) {
         val categories = lines.firstOrNull { it.startsWith("categories=") }
             ?.removePrefix("categories=")?.toIntOrNull()
         val compare = lines.firstOrNull { it.startsWith("compare=") }?.removePrefix("compare=")
+        val extraLine = lines.firstOrNull { it.startsWith("extra_spending_accounts=") }
+        val extraSpendingAccounts = extraLine
+            ?.removePrefix("extra_spending_accounts=")
+            ?.split(',')
+            ?.map { it.trim().trimEnd(':') }
+            ?.filter { it.isNotEmpty() }
+            ?.distinct()
         Layout(
             // An empty list means every card was turned off, which is a choice; a file that
             // did not parse at all is not, and falls back to the defaults above.
@@ -57,6 +66,7 @@ class HomePreferences(private val context: Context) {
             categories = categories?.coerceIn(MIN_CATEGORIES, MAX_CATEGORIES)
                 ?: HomeInsights.DEFAULT_CATEGORIES,
             compare = compare != "false",
+            extraSpendingAccounts = extraSpendingAccounts,
         )
     }.getOrDefault(Layout())
 
@@ -69,13 +79,24 @@ class HomePreferences(private val context: Context) {
                     append("period=").append(layout.period.name).append('\n')
                     append("categories=").append(layout.categories).append('\n')
                     append("compare=").append(layout.compare).append('\n')
+                    layout.extraSpendingAccounts?.let { accounts ->
+                        append("extra_spending_accounts=")
+                            .append(accounts.joinToString(","))
+                            .append('\n')
+                    }
                 },
             )
         }
     }
 
     companion object {
-        val DEFAULT_CARDS = listOf(HomeCard.FIGURES, HomeCard.SPENDING, HomeCard.ATTENTION, HomeCard.PENDING)
+        val DEFAULT_CARDS = listOf(
+            HomeCard.FIGURES,
+            HomeCard.CASH_FLOW,
+            HomeCard.SPENDING,
+            HomeCard.ATTENTION,
+            HomeCard.PENDING,
+        )
         const val MIN_CATEGORIES = 3
         const val MAX_CATEGORIES = 12
     }

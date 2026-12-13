@@ -217,6 +217,9 @@ class LedgerReader(
             )
         },
         loadMillis = root.optDouble("load_ms", 0.0).toLong(),
+        spendingIncludeAccounts = root.optJSONObject("beanbook_options")
+            ?.optJSONArray("spending_include_accounts")
+            .toStringList(),
     )
 
     /**

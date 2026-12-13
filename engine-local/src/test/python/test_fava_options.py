@@ -143,3 +143,50 @@ class AccountNamesTest(unittest.TestCase):
 
     def test_the_renamed_ledger_still_loads_without_an_error(self):
         self.assertEqual([], self.inspect(RENAMED)["errors"])
+
+
+BEANBOOK_OPTIONS = """
+2026-01-01 open Assets:Cash CNY
+2026-01-01 open Liabilities:分期待还:中国银行4627 CNY
+2026-01-01 open Liabilities:白条:分期 CNY
+
+2026-01-01 custom "beanbook-option" "spending-include-accounts" "Liabilities:分期待还:"
+2026-01-02 custom "beanbook-option" "spending_include_accounts" "Liabilities:分期待还, Liabilities:白条:分期" "Liabilities:月付"
+2026-01-03 custom "beanbook-option" "unknown-option" "ignored"
+"""
+
+
+class BeanbookOptionsTest(unittest.TestCase):
+
+    def inspect(self, text):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "main.beancount"
+            path.write_text(text, encoding="utf-8")
+            return json.loads(ledger.inspect(str(path)))
+
+    def test_single_and_merged_spending_include_accounts(self):
+        single = (
+            '2026-01-01 open Liabilities:分期待还:中行 CNY\n'
+            '2026-01-01 custom "beanbook-option" "spending-include-accounts" "Liabilities:分期待还"\n'
+        )
+        res_single = self.inspect(single)
+        self.assertEqual([], res_single["errors"])
+        self.assertEqual(
+            {"spending_include_accounts": ["Liabilities:分期待还"]},
+            res_single["beanbook_options"],
+        )
+
+        res_multi = self.inspect(BEANBOOK_OPTIONS)
+        self.assertEqual([], res_multi["errors"])
+        self.assertEqual(
+            {"spending_include_accounts": ["Liabilities:分期待还", "Liabilities:白条:分期", "Liabilities:月付"]},
+            res_multi["beanbook_options"],
+        )
+
+    def test_absent_and_unknown_options(self):
+        self.assertEqual({}, self.inspect(PLAIN)["beanbook_options"])
+        unknown = (
+            '2026-01-01 open Assets:Cash USD\n'
+            '2026-01-01 custom "beanbook-option" "something-else" "abc"\n'
+        )
+        self.assertEqual({}, self.inspect(unknown)["beanbook_options"])

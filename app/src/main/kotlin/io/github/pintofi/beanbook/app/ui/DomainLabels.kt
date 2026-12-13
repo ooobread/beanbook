@@ -115,6 +115,7 @@ internal fun SpendingPeriod.shortLabelRes(): Int = when (this) {
 @StringRes
 internal fun HomeCard.labelRes(): Int = when (this) {
     HomeCard.FIGURES -> R.string.home_card_figures_label
+    HomeCard.CASH_FLOW -> R.string.home_cash_flow_title
     HomeCard.SPENDING -> R.string.home_spending_title
     HomeCard.ATTENTION -> R.string.home_attention_title
     HomeCard.PENDING -> R.string.home_pending_title
@@ -123,6 +124,7 @@ internal fun HomeCard.labelRes(): Int = when (this) {
 @StringRes
 internal fun HomeCard.detailRes(): Int = when (this) {
     HomeCard.FIGURES -> R.string.home_card_figures_detail
+    HomeCard.CASH_FLOW -> R.string.home_card_cash_flow_detail
     HomeCard.SPENDING -> R.string.home_card_spending_detail
     HomeCard.ATTENTION -> R.string.home_card_attention_detail
     HomeCard.PENDING -> R.string.home_card_pending_detail

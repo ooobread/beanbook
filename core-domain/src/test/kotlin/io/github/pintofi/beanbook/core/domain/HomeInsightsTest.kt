@@ -242,4 +242,139 @@ class HomeInsightsTest {
             SpendingPeriod.THIS_YEAR.previousRange(today),
         )
     }
+
+    @Test fun `spending includes extra installment accounts across purchase and billing months`() {
+        val installmentLedger = ledger(
+            // Purchase month (Aug): 1200.00 electronics offset by -1200.00 installment liability.
+            JournalEntry(
+                date = "2026-08-20",
+                flag = "*",
+                payee = null,
+                narration = "Laptop installment",
+                tags = emptyList(),
+                links = emptyList(),
+                postings = listOf(
+                    JournalPosting("Expenses:Shopping:Electronics", Amount(BigDecimal("1200.00"), "USD")),
+                    JournalPosting("Liabilities:Installments:Card", Amount(BigDecimal("-1200.00"), "USD")),
+                ),
+                file = "main.beancount",
+                line = 1,
+            ),
+            // Billing month (Sep): 100.00 installment billed to card.
+            JournalEntry(
+                date = "2026-09-08",
+                flag = "*",
+                payee = null,
+                narration = "Installment 1/12",
+                tags = emptyList(),
+                links = emptyList(),
+                postings = listOf(
+                    JournalPosting("Liabilities:Installments:Card", Amount(BigDecimal("100.00"), "USD")),
+                    JournalPosting("Liabilities:Card", Amount(BigDecimal("-100.00"), "USD")),
+                ),
+                file = "main.beancount",
+                line = 2,
+            ),
+            entry("2026-09-05", "Expenses:Food", "50.00"),
+        )
+
+        val report = HomeInsights.spending(
+            ledger = installmentLedger,
+            period = SpendingPeriod.THIS_MONTH,
+            today = today,
+            extraAccounts = listOf("Liabilities:Installments:"),
+        )
+
+        assertEquals(usd("150.00"), report.total)
+        assertEquals(usd("0"), report.previousTotal)
+        assertEquals(usd("100.00"), report.extraTotal)
+        assertTrue(report.categories.any { it.account == "Liabilities:Installments" && it.amount == usd("100.00") })
+    }
+
+    @Test fun `cashFlow matches net balance income and spending with installments and FX conversion`() {
+        val decToday = LocalDate.parse("2026-12-13")
+        val fxLedger = LedgerSnapshot(
+            title = "CN",
+            operatingCurrencies = listOf("CNY"),
+            entryCount = 4,
+            entryCounts = emptyMap(),
+            accounts = emptyList(),
+            journal = listOf(
+                entry("2026-12-01", "Income:理财收益", "-1.39", currency = "CNY"),
+                entry("2026-12-02", "Expenses:日常", "7398.86", currency = "CNY"),
+                entry("2026-12-11", "Expenses:日常:软件会员", "187.86", currency = "USD"),
+                JournalEntry(
+                    date = "2026-12-08",
+                    flag = "*",
+                    payee = null,
+                    narration = "Installment 1/12",
+                    tags = emptyList(),
+                    links = emptyList(),
+                    postings = listOf(
+                        JournalPosting("Liabilities:分期待还:中国银行4627", Amount(BigDecimal("606.21"), "CNY")),
+                        JournalPosting("Liabilities:信用卡:中国银行4627", Amount(BigDecimal("-606.21"), "CNY")),
+                    ),
+                    file = "main.beancount",
+                    line = 4,
+                ),
+            ),
+            errors = emptyList(),
+            includedFiles = emptyList(),
+            loadMillis = 0,
+            rates = listOf(PriceRate("USD", "CNY", BigDecimal("6.6806"))),
+        )
+
+        val report = HomeInsights.cashFlow(
+            ledger = fxLedger,
+            period = SpendingPeriod.THIS_MONTH,
+            today = decToday,
+            valuation = Valuation.VALUE,
+            extraSpendingAccounts = listOf("Liabilities:分期待还"),
+        )
+
+        assertEquals("CNY", report.currency)
+        assertEquals(0, BigDecimal("1.39").compareTo(report.income.number))
+        assertEquals(0, BigDecimal("9260.087516").compareTo(report.spending.number))
+        assertEquals(0, BigDecimal("-9258.697516").compareTo(report.balance.number))
+        assertEquals(0, BigDecimal("606.21").compareTo(report.extraSpending!!.number))
+        assertTrue(report.ignoredCurrencies.isEmpty())
+    }
+
+    @Test fun `cashFlow reports ignored currencies when valuation is units`() {
+        val mixed = ledger(
+            entry("2026-09-02", "Expenses:Food", "100.00"),
+            entry("2026-09-03", "Expenses:Food", "50.00", currency = "EUR"),
+        )
+
+        val report = HomeInsights.cashFlow(mixed, SpendingPeriod.THIS_MONTH, today, Valuation.UNITS)
+
+        assertEquals(usd("-100.00"), report.balance)
+        assertEquals(listOf("EUR"), report.ignoredCurrencies)
+    }
+
+    @Test fun `effectiveSpendingAccounts prefers explicit override and falls back to ledger defaults`() {
+        assertEquals(
+            listOf("Liabilities:分期待还"),
+            HomeInsights.effectiveSpendingAccounts(null, listOf(" Liabilities:分期待还: ")),
+        )
+        assertEquals(
+            emptyList<String>(),
+            HomeInsights.effectiveSpendingAccounts(emptyList(), listOf("Liabilities:分期待还")),
+        )
+    }
+
+    @Test fun `extraSpendingCandidates groups open liabilities two levels deep and keeps custom selections`() {
+        val snapshot = ledger().copy(
+            accounts = listOf(
+                AccountBalance("Liabilities:分期待还:中国银行4627", emptyList()),
+                AccountBalance("Liabilities:分期待还:招商银行", emptyList()),
+                AccountBalance("Liabilities:信用卡:已销户", emptyList(), closed = "2025-01-01"),
+                AccountBalance("Assets:Cash", emptyList()),
+            ),
+        )
+
+        val candidates = HomeInsights.extraSpendingCandidates(snapshot, listOf("Assets:Custom:"))
+
+        assertEquals(listOf("Assets:Custom", "Liabilities:分期待还"), candidates)
+    }
 }

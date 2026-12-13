@@ -223,6 +223,35 @@ def _fava_options(entries: Any) -> dict[str, str]:
     return found
 
 
+def _beanbook_options(entries: Any) -> dict[str, list[str]]:
+    """The Beanbook-specific options a ledger sets for itself.
+
+    Reads `custom "beanbook-option" "<name>" "<value>" ...` directives. Currently supports
+    `spending-include-accounts`, accepting one or more comma-separated account prefixes and
+    merging across multiple directives in declaration order without duplicates.
+    """
+    from beancount.core import data as _data
+
+    accounts: list[str] = []
+    seen: set[str] = set()
+    for entry in entries:
+        if not isinstance(entry, _data.Custom) or entry.type != "beanbook-option":
+            continue
+        values = list(entry.values or [])
+        if len(values) < 2:
+            continue
+        name = str(values[0].value).strip().replace("-", "_")
+        if name != "spending_include_accounts":
+            continue
+        for raw in values[1:]:
+            for part in str(raw.value).split(","):
+                cleaned = part.strip().rstrip(":")
+                if cleaned and cleaned not in seen:
+                    seen.add(cleaned)
+                    accounts.append(cleaned)
+    return {"spending_include_accounts": accounts} if accounts else {}
+
+
 def _meta_str(value) -> str:
     """A metadata value as text.
 
@@ -633,6 +662,7 @@ def inspect(
         # What the file asks Fava for. Reported rather than applied here: the app decides how
         # to render, and it cannot do that without knowing what was asked.
         "fava_options": _fava_options(all_entries),
+        "beanbook_options": _beanbook_options(all_entries),
         # What this file calls its five trees, and where it keeps documents. Beancount
         # lets a ledger rename the roots -- `option "name_expenses" "Ausgaben"` -- and an app
         # that hardcodes the English five shows such a ledger five empty headings.

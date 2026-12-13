@@ -73,6 +73,8 @@ data class LedgerSnapshot(
     val extensionHealth: Map<String, String?> = emptyMap(),
     /** A fingerprint of the files' content this was read from; a filter answer must carry the same one. */
     val inputHash: String? = null,
+    /** Extra account prefixes declared via `custom "beanbook-option" "spending-include-accounts"`. */
+    val spendingIncludeAccounts: List<String> = emptyList(),
 ) {
     /** How many extensions fail to import: errors the ledger's own list does not include. */
     val extensionFailures: Int get() = extensionHealth.values.count { it != null }
