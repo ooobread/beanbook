@@ -1,10 +1,8 @@
 package io.github.pintofi.beanbook.app.github
 
 import io.github.pintofi.beanbook.core.data.GitHubApiCodec
-import io.github.pintofi.beanbook.core.data.GitHubCommitInfo
 import io.github.pintofi.beanbook.core.data.GitHubRepoInfo
 import io.github.pintofi.beanbook.core.data.GitHubRepoRef
-import io.github.pintofi.beanbook.core.data.GitHubTree
 import io.github.pintofi.beanbook.core.data.GitHubTreeMutation
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -19,88 +17,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-/** Typed failure reasons returned by [GitHubApi]. */
-class GitHubApiException(
-    val kind: Kind,
-    detail: String? = null,
-) : IOException(detail ?: kind.name) {
-    enum class Kind {
-        UNAUTHORIZED,
-        FORBIDDEN,
-        RATE_LIMITED,
-        NOT_FOUND,
-        EMPTY_REPOSITORY,
-        NON_FAST_FORWARD,
-        TRUNCATED_TREE,
-        TOO_LARGE,
-        UNTRUSTED_REDIRECT,
-        HTTP_ERROR,
-        NETWORK,
-        INVALID_RESPONSE,
-    }
-}
-
-/**
- * Abstraction over GitHub REST API calls so [GitHubSyncController] can be unit-tested
- * with an in-memory fake repository.
- */
-interface GitHubApi {
-    suspend fun getRepo(owner: String, repo: String, token: CharArray?): GitHubRepoInfo
-
-    suspend fun getBranchHeadSha(owner: String, repo: String, branch: String, token: CharArray?): String?
-
-    suspend fun getCommit(owner: String, repo: String, commitSha: String, token: CharArray?): GitHubCommitInfo
-
-    suspend fun getTree(owner: String, repo: String, treeSha: String, token: CharArray?): GitHubTree
-
-    suspend fun getBlobBytes(owner: String, repo: String, fileSha: String, token: CharArray?): ByteArray
-
-    suspend fun downloadZipball(
-        owner: String,
-        repo: String,
-        ref: String,
-        token: CharArray?,
-        destination: File,
-    )
-
-    suspend fun createBlob(owner: String, repo: String, bytes: ByteArray, token: CharArray): String
-
-    suspend fun createTree(
-        owner: String,
-        repo: String,
-        baseTreeSha: String?,
-        mutations: List<GitHubTreeMutation>,
-        token: CharArray,
-    ): String
-
-    suspend fun createCommit(
-        owner: String,
-        repo: String,
-        message: String,
-        treeSha: String,
-        parentSha: String,
-        token: CharArray,
-    ): String
-
-    suspend fun updateBranchRef(
-        owner: String,
-        repo: String,
-        branch: String,
-        commitSha: String,
-        token: CharArray,
-    )
-
-    suspend fun bootstrapFirstFile(
-        owner: String,
-        repo: String,
-        branch: String,
-        path: String,
-        message: String,
-        bytes: ByteArray,
-        token: CharArray,
-    ): String
-}
-
 /**
  * HTTPS-only GitHub REST API client using [HttpURLConnection].
  *
@@ -114,7 +30,7 @@ class HttpGitHubApiClient(private val appVersion: String) : GitHubApi {
             val url = "$API_BASE/repos/${encodeSegment(owner)}/${encodeSegment(repo)}"
             val body = requestText("GET", url, null, token, "application/vnd.github+json")
             GitHubApiCodec.parseRepoInfo(body)
-                ?: throw GitHubApiException(GitHubApiException.Kind.INVALID_RESPONSE, "Invalid repository metadata")
+                ?: failApi(GitHubApiException.Kind.INVALID_RESPONSE, "Invalid repository metadata")
         }
 
     override suspend fun getBranchHeadSha(
@@ -127,41 +43,41 @@ class HttpGitHubApiClient(private val appVersion: String) : GitHubApi {
         val (code, body, remaining) = executeText("GET", url, null, token, "application/vnd.github+json")
         when (code) {
             200 -> GitHubApiCodec.parseRefHeadSha(body)
-                ?: throw GitHubApiException(GitHubApiException.Kind.INVALID_RESPONSE, "Missing branch head SHA")
+                ?: failApi(GitHubApiException.Kind.INVALID_RESPONSE, "Missing branch head SHA")
             404 -> null
-            409 -> throw GitHubApiException(GitHubApiException.Kind.EMPTY_REPOSITORY, "Repository is empty")
+            409 -> failApi(GitHubApiException.Kind.EMPTY_REPOSITORY, "Repository is empty")
             else -> throw mapHttpError(code, body, remaining)
         }
     }
 
-    override suspend fun getCommit(
+    override suspend fun getCommitTree(
         owner: String,
         repo: String,
         commitSha: String,
         token: CharArray?,
-    ): GitHubCommitInfo = withContext(Dispatchers.IO) {
-        val url = "$API_BASE/repos/${encodeSegment(owner)}/${encodeSegment(repo)}" +
+    ): GitHubCommitTree = withContext(Dispatchers.IO) {
+        val commitUrl = "$API_BASE/repos/${encodeSegment(owner)}/${encodeSegment(repo)}" +
             "/git/commits/${encodeSegment(commitSha)}"
-        val body = requestText("GET", url, null, token, "application/vnd.github+json")
-        GitHubApiCodec.parseCommitInfo(body)
-            ?: throw GitHubApiException(GitHubApiException.Kind.INVALID_RESPONSE, "Invalid commit payload")
-    }
+        val commitBody = requestText("GET", commitUrl, null, token, "application/vnd.github+json")
+        val commit = GitHubApiCodec.parseCommitInfo(commitBody)
+            ?: failApi(GitHubApiException.Kind.INVALID_RESPONSE, "Invalid commit payload")
 
-    override suspend fun getTree(
-        owner: String,
-        repo: String,
-        treeSha: String,
-        token: CharArray?,
-    ): GitHubTree = withContext(Dispatchers.IO) {
-        val url = "$API_BASE/repos/${encodeSegment(owner)}/${encodeSegment(repo)}" +
-            "/git/trees/${encodeSegment(treeSha)}?recursive=1"
-        val body = requestText("GET", url, null, token, "application/vnd.github+json", maxBytes = MAX_TREE_BYTES)
-        val tree = GitHubApiCodec.parseTree(body)
-            ?: throw GitHubApiException(GitHubApiException.Kind.INVALID_RESPONSE, "Invalid tree payload")
+        val treeUrl = "$API_BASE/repos/${encodeSegment(owner)}/${encodeSegment(repo)}" +
+            "/git/trees/${encodeSegment(commit.treeSha)}?recursive=1"
+        val treeBody = requestText(
+            "GET",
+            treeUrl,
+            null,
+            token,
+            "application/vnd.github+json",
+            maxBytes = MAX_TREE_BYTES,
+        )
+        val tree = GitHubApiCodec.parseTree(treeBody)
+            ?: failApi(GitHubApiException.Kind.INVALID_RESPONSE, "Invalid tree payload")
         if (tree.truncated) {
-            throw GitHubApiException(GitHubApiException.Kind.TRUNCATED_TREE, "Repository tree exceeds API limit")
+            failApi(GitHubApiException.Kind.TRUNCATED_TREE, "Repository tree exceeds API limit")
         }
-        tree
+        GitHubCommitTree(commit = commit, tree = tree)
     }
 
     override suspend fun getBlobBytes(
@@ -191,14 +107,12 @@ class HttpGitHubApiClient(private val appVersion: String) : GitHubApi {
             connection.inputStream.use { input ->
                 val bytes = readBytesUpTo(input, MAX_BLOB_BYTES + 1)
                 if (bytes.size > MAX_BLOB_BYTES) {
-                    throw GitHubApiException(GitHubApiException.Kind.TOO_LARGE, "File exceeds 50 MB limit")
+                    failApi(GitHubApiException.Kind.TOO_LARGE, "File exceeds 50 MB limit")
                 }
                 bytes
             }
-        } catch (error: GitHubApiException) {
-            throw error
         } catch (error: IOException) {
-            throw GitHubApiException(GitHubApiException.Kind.NETWORK, error.message)
+            throw asApiException(error)
         } finally {
             connection.disconnect()
         }
@@ -231,12 +145,10 @@ class HttpGitHubApiClient(private val appVersion: String) : GitHubApi {
                     throw mapHttpError(code, errBody, remaining)
                 }
                 streamZipToFile(connection.inputStream, destination)
-            } catch (error: GitHubApiException) {
-                destination.delete()
-                throw error
             } catch (error: IOException) {
                 destination.delete()
-                throw GitHubApiException(GitHubApiException.Kind.NETWORK, error.message)
+                if (error is GitHubApiException) throw error
+                throw GitHubApiException(GitHubApiException.Kind.NETWORK, error.message, error)
             } finally {
                 connection.disconnect()
             }
@@ -249,7 +161,7 @@ class HttpGitHubApiClient(private val appVersion: String) : GitHubApi {
             val payload = GitHubApiCodec.encodeCreateBlobBody(bytes)
             val body = requestText("POST", url, payload, token, "application/vnd.github+json")
             GitHubApiCodec.parseBlobSha(body)
-                ?: throw GitHubApiException(GitHubApiException.Kind.INVALID_RESPONSE, "Missing created blob SHA")
+                ?: failApi(GitHubApiException.Kind.INVALID_RESPONSE, "Missing created blob SHA")
         }
 
     override suspend fun createTree(
@@ -263,7 +175,7 @@ class HttpGitHubApiClient(private val appVersion: String) : GitHubApi {
         val payload = GitHubApiCodec.encodeCreateTreeBody(baseTreeSha, mutations)
         val body = requestText("POST", url, payload, token, "application/vnd.github+json")
         GitHubApiCodec.parseCreatedTreeSha(body)
-            ?: throw GitHubApiException(GitHubApiException.Kind.INVALID_RESPONSE, "Missing created tree SHA")
+            ?: failApi(GitHubApiException.Kind.INVALID_RESPONSE, "Missing created tree SHA")
     }
 
     override suspend fun createCommit(
@@ -278,7 +190,7 @@ class HttpGitHubApiClient(private val appVersion: String) : GitHubApi {
         val payload = GitHubApiCodec.encodeCreateCommitBody(message, treeSha, parentSha)
         val body = requestText("POST", url, payload, token, "application/vnd.github+json")
         GitHubApiCodec.parseCreatedCommitSha(body)
-            ?: throw GitHubApiException(GitHubApiException.Kind.INVALID_RESPONSE, "Missing created commit SHA")
+            ?: failApi(GitHubApiException.Kind.INVALID_RESPONSE, "Missing created commit SHA")
     }
 
     override suspend fun updateBranchRef(
@@ -295,7 +207,7 @@ class HttpGitHubApiClient(private val appVersion: String) : GitHubApi {
             val (code, body, remaining) = executeText("PATCH", url, payload, token, "application/vnd.github+json")
             when (code) {
                 in 200..299 -> Unit
-                422, 409 -> throw GitHubApiException(
+                422, 409 -> failApi(
                     GitHubApiException.Kind.NON_FAST_FORWARD,
                     GitHubApiCodec.parseErrorMessage(body) ?: "Remote branch advanced",
                 )
@@ -309,15 +221,15 @@ class HttpGitHubApiClient(private val appVersion: String) : GitHubApi {
         repo: String,
         branch: String,
         path: String,
-        message: String,
+        commitMessage: String,
         bytes: ByteArray,
         token: CharArray,
     ): String = withContext(Dispatchers.IO) {
         val url = "$API_BASE/repos/${encodeSegment(owner)}/${encodeSegment(repo)}/contents/${encodePath(path)}"
-        val payload = GitHubApiCodec.encodeCreateContentsBody(message, bytes, branch)
+        val payload = GitHubApiCodec.encodeCreateContentsBody(commitMessage, bytes, branch)
         val body = requestText("PUT", url, payload, token, "application/vnd.github+json")
         GitHubApiCodec.parseContentsCommitSha(body)
-            ?: throw GitHubApiException(GitHubApiException.Kind.INVALID_RESPONSE, "Missing initial commit SHA")
+            ?: failApi(GitHubApiException.Kind.INVALID_RESPONSE, "Missing initial commit SHA")
     }
 
     private suspend fun streamZipToFile(input: InputStream, destination: File) {
@@ -331,7 +243,7 @@ class HttpGitHubApiClient(private val appVersion: String) : GitHubApi {
                     if (read < 0) break
                     total += read
                     if (total > MAX_ZIP_BYTES) {
-                        throw GitHubApiException(GitHubApiException.Kind.TOO_LARGE, "Repository archive exceeds 512 MB")
+                        failApi(GitHubApiException.Kind.TOO_LARGE, "Repository archive exceeds 512 MB")
                     }
                     out.write(buffer, 0, read)
                 }
@@ -377,15 +289,13 @@ class HttpGitHubApiClient(private val appVersion: String) : GitHubApi {
             val text = stream?.use { input ->
                 val bytes = readBytesUpTo(input, maxBytes + 1)
                 if (bytes.size > maxBytes) {
-                    throw GitHubApiException(GitHubApiException.Kind.TOO_LARGE, "Response exceeds size limit")
+                    failApi(GitHubApiException.Kind.TOO_LARGE, "Response exceeds size limit")
                 }
                 String(bytes, Charsets.UTF_8)
             }.orEmpty()
             Triple(code, text, remaining)
-        } catch (error: GitHubApiException) {
-            throw error
         } catch (error: IOException) {
-            throw GitHubApiException(GitHubApiException.Kind.NETWORK, error.message)
+            throw asApiException(error)
         } finally {
             connection.disconnect()
         }
@@ -403,7 +313,7 @@ class HttpGitHubApiClient(private val appVersion: String) : GitHubApi {
         var currentUrl = startUrl
         for (hop in 0..MAX_REDIRECTS) {
             if (!GitHubRepoRef.isAllowedUrl(currentUrl, allowedHosts)) {
-                throw GitHubApiException(GitHubApiException.Kind.UNTRUSTED_REDIRECT, "Untrusted host")
+                failApi(GitHubApiException.Kind.UNTRUSTED_REDIRECT, "Untrusted host")
             }
             val parsed = URL(currentUrl)
             val connection = parsed.openConnection() as HttpURLConnection
@@ -424,19 +334,26 @@ class HttpGitHubApiClient(private val appVersion: String) : GitHubApi {
                 connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             }
             val code = connection.responseCode
-            if (code in REDIRECT_CODES) {
-                val location = connection.getHeaderField("Location")
-                connection.disconnect()
-                if (location.isNullOrBlank()) {
-                    throw GitHubApiException(GitHubApiException.Kind.UNTRUSTED_REDIRECT, "Empty redirect target")
-                }
-                currentUrl = URI(currentUrl).resolve(location).toString()
-                continue
+            if (code !in REDIRECT_CODES) return connection
+            val location = connection.getHeaderField("Location")
+            connection.disconnect()
+            if (location.isNullOrBlank()) {
+                failApi(GitHubApiException.Kind.UNTRUSTED_REDIRECT, "Empty redirect target")
             }
-            return connection
+            currentUrl = URI(currentUrl).resolve(location).toString()
         }
-        throw GitHubApiException(GitHubApiException.Kind.UNTRUSTED_REDIRECT, "Too many redirects")
+        failApi(GitHubApiException.Kind.UNTRUSTED_REDIRECT, "Too many redirects")
     }
+
+    private fun failApi(kind: GitHubApiException.Kind, detail: String? = null): Nothing =
+        throw GitHubApiException(kind, detail)
+
+    private fun asApiException(error: IOException): GitHubApiException =
+        if (error is GitHubApiException) {
+            error
+        } else {
+            GitHubApiException(GitHubApiException.Kind.NETWORK, error.message, error)
+        }
 
     private fun mapHttpError(code: Int, body: String, rateRemaining: String?): GitHubApiException {
         val apiMessage = GitHubApiCodec.parseErrorMessage(body)

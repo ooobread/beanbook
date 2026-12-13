@@ -42,12 +42,12 @@ import io.github.pintofi.beanbook.app.ui.theme.Measure
 @Composable
 fun GitHubImportHost(onImported: (String) -> Unit) {
     val app = LocalContext.current.applicationContext as BeancountApplication
-    val github = app.githubSync
-    val state by github.importState.collectAsState()
-    val importedProject by github.importedProject.collectAsState()
+    val importer = app.githubSync.importer
+    val state by importer.importState.collectAsState()
+    val importedProject by importer.importedProject.collectAsState()
     LaunchedEffect(importedProject) {
         val id = importedProject ?: return@LaunchedEffect
-        github.consumeImportedProject()
+        importer.consumeImportedProject()
         onImported(id)
     }
     if (state is GitHubImportState.Closed) return
@@ -73,7 +73,7 @@ fun GitHubImportHost(onImported: (String) -> Unit) {
         onDismissRequest = {
             if (state !is GitHubImportState.Inspecting && state !is GitHubImportState.Importing) {
                 tokenInput = ""
-                github.closeImportDialog()
+                importer.closeImportDialog()
             }
         },
         title = { Text(stringResource(R.string.github_import_title)) },
@@ -144,7 +144,7 @@ fun GitHubImportHost(onImported: (String) -> Unit) {
                 GitHubImportState.Form -> Button(
                     onClick = {
                         val chars = tokenInput.trim().takeIf { it.isNotEmpty() }?.toCharArray()
-                        github.inspectRepositoryForImport(repoInput, branchInput, subpathInput, chars)
+                        importer.inspectRepositoryForImport(repoInput, branchInput, subpathInput, chars)
                         chars?.fill('\u0000')
                     },
                     enabled = repoInput.isNotBlank(),
@@ -152,7 +152,7 @@ fun GitHubImportHost(onImported: (String) -> Unit) {
 
                 is GitHubImportState.Preview -> Button(
                     onClick = {
-                        github.importFromPreview(current.preview, chosenMain, titleInput, enableAutoSync)
+                        importer.importFromPreview(current.preview, chosenMain, titleInput, enableAutoSync)
                     },
                     enabled = chosenMain.isNotBlank(),
                 ) { Text(stringResource(R.string.github_import_start_btn)) }
@@ -161,14 +161,14 @@ fun GitHubImportHost(onImported: (String) -> Unit) {
                     val preview = current.backToPreview
                     if (preview != null) {
                         Button(
-                            onClick = { github.importFromPreview(preview, chosenMain, titleInput, enableAutoSync) },
+                            onClick = { importer.importFromPreview(preview, chosenMain, titleInput, enableAutoSync) },
                             enabled = chosenMain.isNotBlank(),
                         ) { Text(stringResource(R.string.github_import_start_btn)) }
                     } else {
                         Button(
                             onClick = {
                                 val chars = tokenInput.trim().takeIf { it.isNotEmpty() }?.toCharArray()
-                                github.inspectRepositoryForImport(repoInput, branchInput, subpathInput, chars)
+                                importer.inspectRepositoryForImport(repoInput, branchInput, subpathInput, chars)
                                 chars?.fill('\u0000')
                             },
                             enabled = repoInput.isNotBlank(),
@@ -183,7 +183,7 @@ fun GitHubImportHost(onImported: (String) -> Unit) {
                 OutlinedButton(
                     onClick = {
                         tokenInput = ""
-                        github.closeImportDialog()
+                        importer.closeImportDialog()
                     },
                 ) { Text(stringResource(R.string.cancel)) }
             }

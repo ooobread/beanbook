@@ -745,6 +745,4 @@
     <string name="github_import_auto_sync">导入后开启自动同步</string>
     <string name="github_import_start_btn">开始导入</string>
     <string name="github_import_found_files">在 %2$s 中发现 %1$d 个可同步文件。</string>
-    <string name="github_import_back">返回修改</string>
-    <string name="github_sync_clear_token">清除已保存的令牌</string>
 </resources>

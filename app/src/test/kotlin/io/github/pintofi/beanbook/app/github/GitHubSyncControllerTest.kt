@@ -1,6 +1,5 @@
 package io.github.pintofi.beanbook.app.github
 
-import io.github.pintofi.beanbook.core.data.ErrorPolicy
 import io.github.pintofi.beanbook.core.data.GitHubCommitInfo
 import io.github.pintofi.beanbook.core.data.GitHubRepoInfo
 import io.github.pintofi.beanbook.core.data.GitHubTextDiff
@@ -76,14 +75,19 @@ class GitHubSyncControllerTest {
             ),
         )
         val ctrl = controller()
-        ctrl.inspectRepositoryForImport("ooobread/beancount-ledger", "main", "", "ghp_test".toCharArray())
-        ctrl.inspectRepositoryBlocking("ooobread", "beancount-ledger", "main", "")
-        val state = ctrl.importState.value
+        ctrl.importer.inspectRepositoryForImport("ooobread/beancount-ledger", "main", "", "ghp_test".toCharArray())
+        ctrl.importer.inspectRepositoryBlocking("ooobread", "beancount-ledger", "main", "")
+        val state = ctrl.importer.importState.value
         assertTrue(state is GitHubImportState.Preview)
         val preview = (state as GitHubImportState.Preview).preview
         assertEquals("main.bean", preview.mainCandidates.first())
 
-        val projectId = ctrl.importFromPreviewBlocking(preview, "main.bean", "My Ledger", enableAutoSync = true)
+        val projectId = ctrl.importer.importFromPreviewBlocking(
+            preview,
+            "main.bean",
+            "My Ledger",
+            enableAutoSync = true,
+        )
         assertNotNull(projectId)
         assertTrue(workspace.mainFile(projectId!!).isFile)
         assertTrue(workspace.projectDir(projectId).resolve("txns/2026/2026-12.bean").isFile)
@@ -117,7 +121,8 @@ class GitHubSyncControllerTest {
         fakeApi.commitRemoteEdit(
             "main",
             mapOf(
-                "txns/2026/2026-12_wei-iphone.bean" to "2026-12-13 * \"Tea\"\n  Expenses:Food  12.00 CNY\n  Assets:Cash\n",
+                "txns/2026/2026-12_wei-iphone.bean" to
+                    "2026-12-13 * \"Tea\"\n  Expenses:Food  12.00 CNY\n  Assets:Cash\n",
             ),
         )
         // Local edits main.bean to include a local file
@@ -176,7 +181,7 @@ class GitHubSyncControllerTest {
         assertEquals(1, conflictCopies.size)
 
         val diff = ctrl.loadConflictDiff(projectId, rel).getOrThrow()
-        assertTrue(diff is GitHubTextDiff.Lines)
+        assertTrue(diff is GitHubTextDiff.DiffResult.Lines)
 
         ctrl.resolveConflictBlocking(projectId, rel, MirrorChoice.KEEP_MINE)
         assertTrue(ctrl.conflicts.value.isEmpty())
@@ -211,13 +216,13 @@ class GitHubSyncControllerTest {
         )
         val ctrl = controller()
         pendingTokenHelper(ctrl)
-        ctrl.inspectRepositoryBlocking("ooobread", "beancount-ledger", "main", "")
-        val preview = (ctrl.importState.value as GitHubImportState.Preview).preview
-        return ctrl.importFromPreviewBlocking(preview, "main.bean", "Ledger", enableAutoSync = true)!!
+        ctrl.importer.inspectRepositoryBlocking("ooobread", "beancount-ledger", "main", "")
+        val preview = (ctrl.importer.importState.value as GitHubImportState.Preview).preview
+        return ctrl.importer.importFromPreviewBlocking(preview, "main.bean", "Ledger", enableAutoSync = true)!!
     }
 
     private fun pendingTokenHelper(ctrl: GitHubSyncController) {
-        ctrl.inspectRepositoryForImport("ooobread/beancount-ledger", "main", "", "ghp_test".toCharArray())
+        ctrl.importer.inspectRepositoryForImport("ooobread/beancount-ledger", "main", "", "ghp_test".toCharArray())
     }
 }
 
@@ -289,16 +294,18 @@ private class FakeGitHubApi : GitHubApi {
     override suspend fun getBranchHeadSha(owner: String, repo: String, branch: String, token: CharArray?): String? =
         branches[branch]
 
-    override suspend fun getCommit(owner: String, repo: String, commitSha: String, token: CharArray?): GitHubCommitInfo {
+    override suspend fun getCommitTree(
+        owner: String,
+        repo: String,
+        commitSha: String,
+        token: CharArray?,
+    ): GitHubCommitTree {
         commitReads += 1
-        return commits[commitSha]!!
-    }
-
-    override suspend fun getTree(owner: String, repo: String, treeSha: String, token: CharArray?): GitHubTree {
-        val entries = trees[treeSha]!!.map { (path, sha) ->
+        val commit = commits[commitSha]!!
+        val entries = trees[commit.treeSha]!!.map { (path, sha) ->
             GitHubTreeEntry(path, "100644", "blob", sha, blobs[sha]!!.size.toLong())
         }
-        return GitHubTree(treeSha, truncated = false, entries = entries)
+        return GitHubCommitTree(commit, GitHubTree(commit.treeSha, truncated = false, entries = entries))
     }
 
     override suspend fun getBlobBytes(owner: String, repo: String, fileSha: String, token: CharArray?): ByteArray {
@@ -381,7 +388,7 @@ private class FakeGitHubApi : GitHubApi {
         repo: String,
         branch: String,
         path: String,
-        message: String,
+        commitMessage: String,
         bytes: ByteArray,
         token: CharArray,
     ): String {

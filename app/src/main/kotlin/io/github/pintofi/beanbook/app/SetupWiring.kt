@@ -45,7 +45,7 @@ internal fun MainActivity.setupActions(app: BeancountApplication): SetupActions 
         },
         onOpenFolder = { app.importController.chooseFile() },
         onOpenArchive = { archivePicker.launch(arrayOf("*/*")) },
-        onImportGitHub = { app.githubSync.openImportDialog() },
+        onImportGitHub = { app.githubSync.importer.openImportDialog() },
         // Only when another project is open to go back to; the first run has nowhere to go back to.
         onCancel = if (app.projectsState.activeId.value != null) {
             { setup.reset(); app.projectsState.endOnboarding() }

@@ -419,40 +419,46 @@ private fun GitHubDiffDialog(
                 when {
                     loading -> Text(stringResource(R.string.github_sync_diff_loading))
                     errorText != null -> MessageBox(errorText.orEmpty(), kind = NoticeKind.ERROR)
-                    diffResult is GitHubTextDiff.Binary ->
-                        Text(stringResource(R.string.github_sync_diff_binary))
-                    diffResult is GitHubTextDiff.Identical ->
-                        Text(stringResource(R.string.github_sync_diff_identical))
-                    diffResult is GitHubTextDiff.TooLarge -> {
-                        val big = diffResult as GitHubTextDiff.TooLarge
-                        Text(stringResource(R.string.github_sync_diff_too_large, big.localLines, big.remoteLines))
-                    }
-                    diffResult is GitHubTextDiff.Lines -> {
-                        val lines = diffResult as GitHubTextDiff.Lines
-                        if (lines.truncated) {
+                    else -> when (val diff = diffResult) {
+                        is GitHubTextDiff.DiffResult.Binary ->
+                            Text(stringResource(R.string.github_sync_diff_binary))
+                        is GitHubTextDiff.DiffResult.Identical ->
+                            Text(stringResource(R.string.github_sync_diff_identical))
+                        is GitHubTextDiff.DiffResult.TooLarge ->
                             Text(
-                                stringResource(R.string.github_sync_diff_truncated),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                stringResource(
+                                    R.string.github_sync_diff_too_large,
+                                    diff.localLines,
+                                    diff.remoteLines,
+                                ),
                             )
-                        }
-                        lines.lines.forEach { line ->
-                            val prefix = when (line.kind) {
-                                GitHubTextDiff.LineKind.ADDED -> "+ "
-                                GitHubTextDiff.LineKind.REMOVED -> "- "
-                                GitHubTextDiff.LineKind.CONTEXT -> "  "
+                        is GitHubTextDiff.DiffResult.Lines -> {
+                            if (diff.truncated) {
+                                Text(
+                                    stringResource(R.string.github_sync_diff_truncated),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                            val color = when (line.kind) {
-                                GitHubTextDiff.LineKind.ADDED -> BeancountTheme.ledger.positive
-                                GitHubTextDiff.LineKind.REMOVED -> MaterialTheme.colorScheme.error
-                                GitHubTextDiff.LineKind.CONTEXT -> MaterialTheme.colorScheme.onSurfaceVariant
+                            diff.lines.forEach { line ->
+                                val prefix = when (line.kind) {
+                                    GitHubTextDiff.LineKind.ADDED -> "+ "
+                                    GitHubTextDiff.LineKind.REMOVED -> "- "
+                                    GitHubTextDiff.LineKind.CONTEXT -> "  "
+                                }
+                                val color = when (line.kind) {
+                                    GitHubTextDiff.LineKind.ADDED -> BeancountTheme.ledger.positive
+                                    GitHubTextDiff.LineKind.REMOVED -> MaterialTheme.colorScheme.error
+                                    GitHubTextDiff.LineKind.CONTEXT -> MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                Text(
+                                    text = prefix + line.text,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    color = color,
+                                )
                             }
-                            Text(
-                                text = prefix + line.text,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                color = color,
-                            )
                         }
+                        null -> Unit
                     }
                 }
             }

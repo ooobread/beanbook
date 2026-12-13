@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.pintofi.beanbook.core.domain.filteredBy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -155,10 +156,12 @@ internal fun SurfaceContent(
         when (showing) {
             Surface.HOME -> Refreshable(refreshing, onRefresh) {
                 val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
-                    as BeancountApplication
-                val githubConflicts by androidx.lifecycle.compose.collectAsStateWithLifecycle(
-                    app.githubSync.conflicts,
-                )
+                    as? BeancountApplication
+                val githubConflicts = if (app != null) {
+                    app.githubSync.conflicts.collectAsStateWithLifecycle().value
+                } else {
+                    emptyList()
+                }
                 HomeScreen(
                     header = {
                         io.github.pintofi.beanbook.app.ui.DueEntriesHost()
@@ -312,6 +315,7 @@ QuickAddScreen(
                             onCreateNew = projectsUi.onCreate,
                             onOpenFolder = projectsUi.onImportFolder,
                             onOpenArchive = projectsUi.onImportArchive,
+                            onImportGitHub = projectsUi.onImportGitHub,
                             onExport = projectsUi.onExport,
                             onDelete = projectsUi.onDelete,
                             onRename = projectsUi.onRename,

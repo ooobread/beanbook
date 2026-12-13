@@ -798,6 +798,4 @@
     <string name="github_import_auto_sync">Enable automatic GitHub sync</string>
     <string name="github_import_start_btn">Import ledger</string>
     <string name="github_import_found_files">Found %1$d files on %2$s.</string>
-    <string name="github_import_back">Back</string>
-    <string name="github_sync_clear_token">Clear saved token</string>
 </resources>

@@ -160,11 +160,12 @@ class GitHubSyncTest {
             "line 1\nline 2\nline 3\n".toByteArray(),
             "line 1\nline 2 edited\nline 3\n".toByteArray(),
         )
-        assertTrue(diff is GitHubTextDiff.Lines)
-        assertTrue(diff.lines.any { it.kind == GitHubTextDiff.LineKind.REMOVED && it.text == "line 2" })
-        assertTrue(diff.lines.any { it.kind == GitHubTextDiff.LineKind.ADDED && it.text == "line 2 edited" })
+        assertTrue(diff is GitHubTextDiff.DiffResult.Lines)
+        val lines = (diff as GitHubTextDiff.DiffResult.Lines).lines
+        assertTrue(lines.any { it.kind == GitHubTextDiff.LineKind.REMOVED && it.text == "line 2" })
+        assertTrue(lines.any { it.kind == GitHubTextDiff.LineKind.ADDED && it.text == "line 2 edited" })
 
         val bin = GitHubTextDiff.compute(byteArrayOf(0, 1, 2), "text".toByteArray())
-        assertTrue(bin is GitHubTextDiff.Binary)
+        assertTrue(bin is GitHubTextDiff.DiffResult.Binary)
     }
 }

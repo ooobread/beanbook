@@ -35,17 +35,6 @@ internal object GitHubSyncOps {
             .getOrDefault(emptySet())
     }
 
-    fun findExtraDocumentRoots(
-        entriesByLocalPath: Map<String, GitHubTreeEntry>,
-        readBytes: (GitHubTreeEntry) -> ByteArray,
-    ): Set<String> {
-        val candidates = GitHubSyncScope.rankMainCandidates(entriesByLocalPath.keys)
-        val top = candidates.firstOrNull() ?: return emptySet()
-        val entry = entriesByLocalPath[top] ?: return emptySet()
-        val text = runCatching { readBytes(entry).toString(Charsets.UTF_8) }.getOrDefault("")
-        return GitHubSyncScope.documentRootsFromMain(text)
-    }
-
     fun extractZipballEntries(
         zipFile: File,
         expectedByRepoPath: Map<String, GitHubTreeEntry>,
@@ -154,13 +143,13 @@ internal object GitHubSyncOps {
             repo = ref.repo,
             branch = ref.branch,
             path = repoMainPath,
-            message = "Beanbook: initialize ledger",
+            commitMessage = "Beanbook: initialize ledger",
             bytes = mainBytes,
             token = token,
         )
         val rest = localHashes.keys.filter { it != mainRelativePath }.sorted()
         if (rest.isEmpty()) return firstCommitSha
-        val firstCommit = api.getCommit(ref.owner, ref.repo, firstCommitSha, token)
+        val firstCommit = api.getCommitTree(ref.owner, ref.repo, firstCommitSha, token).commit
         return pushAtomicCommit(
             api = api,
             ref = ref,
@@ -171,6 +160,81 @@ internal object GitHubSyncOps {
             pushPaths = rest,
             deletePaths = emptyList(),
             onProgress = onProgress,
+        )
+    }
+
+    suspend fun fetchRepositoryFiles(
+        api: GitHubApi,
+        preview: GitHubImportPreview,
+        token: CharArray?,
+        cacheDir: File,
+        nowMs: Long,
+        onStage: (String) -> Unit,
+    ): Map<String, ByteArray> {
+        val repoByPath = preview.entriesByLocalPath.values.associateBy { it.path }
+        val tmpZip = File(cacheDir, "gh-import-$nowMs.zip")
+        val extracted = runCatching {
+            cacheDir.mkdirs()
+            api.downloadZipball(preview.ref.owner, preview.ref.repo, preview.headCommitSha, token, tmpZip)
+            extractZipballEntries(tmpZip, repoByPath, preview.ref.subpath)
+        }.getOrNull()
+        tmpZip.delete()
+        if (extracted != null) return extracted
+        return downloadRemoteBlobs(
+            api = api,
+            ref = preview.ref,
+            token = token,
+            entriesByLocalPath = preview.entriesByLocalPath,
+        ) { done, total ->
+            onStage("Downloading $done of $total files…")
+        }
+    }
+
+    suspend fun inspectRepository(
+        api: GitHubApi,
+        owner: String,
+        repo: String,
+        requestedBranch: String,
+        subpath: String,
+        token: CharArray?,
+    ): GitHubImportPreview {
+        val repoInfo = api.getRepo(owner, repo, token)
+        val branch = requestedBranch.ifEmpty { repoInfo.defaultBranch }
+        val headSha = api.getBranchHeadSha(owner, repo, branch, token)
+            ?: throw GitHubApiException(GitHubApiException.Kind.NOT_FOUND, "Branch $branch not found")
+        val tree = api.getCommitTree(owner, repo, headSha, token).tree
+        val scopedEntries = LinkedHashMap<String, GitHubTreeEntry>()
+        tree.entries.forEach { entry ->
+            val localPath = GitHubSyncScope.toLocalPath(entry.path, subpath) ?: return@forEach
+            if (GitHubSyncScope.isIncluded(localPath)) {
+                scopedEntries[localPath] = entry
+            }
+        }
+        val candidates = GitHubSyncScope.rankMainCandidates(scopedEntries.keys)
+        if (candidates.isEmpty()) {
+            error("No Beancount (.bean or .beancount) files were found in that repository.")
+        }
+        val mainEntry = scopedEntries[candidates.first()]
+        val extraRoots = mainEntry?.let { entry ->
+            runCatching { api.getBlobBytes(owner, repo, entry.sha, token) }.getOrNull()
+                ?.let { GitHubSyncScope.documentRootsFromMain(it.toString(Charsets.UTF_8)) }
+        }.orEmpty()
+        if (extraRoots.isNotEmpty()) {
+            tree.entries.forEach { entry ->
+                val localPath = GitHubSyncScope.toLocalPath(entry.path, subpath) ?: return@forEach
+                if (localPath !in scopedEntries && GitHubSyncScope.isIncluded(localPath, extraRoots)) {
+                    scopedEntries[localPath] = entry
+                }
+            }
+        }
+        return GitHubImportPreview(
+            ref = GitHubRepoRef(owner, repo, branch, subpath),
+            repoFullName = repoInfo.fullName,
+            isPrivate = repoInfo.isPrivate,
+            headCommitSha = headSha,
+            mainCandidates = candidates,
+            suggestedTitle = repo,
+            entriesByLocalPath = scopedEntries,
         )
     }
 
