@@ -20,20 +20,20 @@ class GitHubSyncTest {
 
     @Test
     fun `parseRepoInput accepts owner-repo, https urls, and ssh urls`() {
-        assertEquals("ooobread" to "beancount-ledger", GitHubRepoRef.parseRepoInput("ooobread/beancount-ledger"))
+        assertEquals("alice" to "my-ledger", GitHubRepoRef.parseRepoInput("alice/my-ledger"))
         assertEquals(
-            "ooobread" to "beancount-ledger",
-            GitHubRepoRef.parseRepoInput("https://github.com/ooobread/beancount-ledger.git"),
+            "alice" to "my-ledger",
+            GitHubRepoRef.parseRepoInput("https://github.com/alice/my-ledger.git"),
         )
         assertEquals(
-            "ooobread" to "beancount-ledger",
-            GitHubRepoRef.parseRepoInput("https://github.com/ooobread/beancount-ledger/tree/main"),
+            "alice" to "my-ledger",
+            GitHubRepoRef.parseRepoInput("https://github.com/alice/my-ledger/tree/main"),
         )
         assertEquals(
-            "ooobread" to "beancount-ledger",
-            GitHubRepoRef.parseRepoInput("git@github.com:ooobread/beancount-ledger.git"),
+            "alice" to "my-ledger",
+            GitHubRepoRef.parseRepoInput("git@github.com:alice/my-ledger.git"),
         )
-        assertNull(GitHubRepoRef.parseRepoInput("https://evil.com/ooobread/beancount-ledger"))
+        assertNull(GitHubRepoRef.parseRepoInput("https://evil.com/alice/my-ledger"))
         assertNull(GitHubRepoRef.parseRepoInput("invalid"))
         assertNull(GitHubRepoRef.parseRepoInput("../evil/repo"))
     }
@@ -81,7 +81,7 @@ class GitHubSyncTest {
         assertEquals(setOf("receipts"), extraRoots)
 
         assertTrue(GitHubSyncScope.isIncluded("main.bean", extraRoots))
-        assertTrue(GitHubSyncScope.isIncluded("txns/2026/2026-12_wei-iphone.bean", extraRoots))
+        assertTrue(GitHubSyncScope.isIncluded("txns/2026/2026-12_mobile.bean", extraRoots))
         assertTrue(GitHubSyncScope.isIncluded("documents/Assets/Cash/2026-12-01.pdf", extraRoots))
         assertTrue(GitHubSyncScope.isIncluded("receipts/2026/inv.jpg", extraRoots))
         assertTrue(GitHubSyncScope.isIncluded("prices/2026.bean", extraRoots))
@@ -101,13 +101,13 @@ class GitHubSyncTest {
             listOf(
                 "txns/2026/2026-12.bean",
                 "accounts.bean",
-                "wei-iphone.bean",
+                "mobile.bean",
                 "main.bean",
                 "prices.bean",
             ),
         )
         assertEquals("main.bean", ranked.first())
-        assertEquals("wei-iphone.bean", ranked[1])
+        assertEquals("mobile.bean", ranked[1])
     }
 
     @Test

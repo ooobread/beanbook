@@ -753,7 +753,7 @@
     <string name="github_sync_last_days">Last synced %1$d day(s) ago.</string>
     <string name="github_sync_repo_heading">Repository</string>
     <string name="github_sync_repo_label">Repository (owner/repo or URL)</string>
-    <string name="github_sync_repo_hint">ooobread/beancount-ledger</string>
+    <string name="github_sync_repo_hint">owner/repo</string>
     <string name="github_sync_branch_label">Branch</string>
     <string name="github_sync_subpath_label">Subfolder (optional)</string>
     <string name="github_sync_subpath_hint">Leave blank for repository root</string>

@@ -75,8 +75,8 @@ class GitHubSyncControllerTest {
             ),
         )
         val ctrl = controller()
-        ctrl.importer.inspectRepositoryForImport("ooobread/beancount-ledger", "main", "", "ghp_test".toCharArray())
-        ctrl.importer.inspectRepositoryBlocking("ooobread", "beancount-ledger", "main", "")
+        ctrl.importer.inspectRepositoryForImport("alice/my-ledger", "main", "", "ghp_test".toCharArray())
+        ctrl.importer.inspectRepositoryBlocking("alice", "my-ledger", "main", "")
         val state = ctrl.importer.importState.value
         assertTrue(state is GitHubImportState.Preview)
         val preview = (state as GitHubImportState.Preview).preview
@@ -93,7 +93,7 @@ class GitHubSyncControllerTest {
         assertTrue(workspace.projectDir(projectId).resolve("txns/2026/2026-12.bean").isFile)
         assertFalse(workspace.projectDir(projectId).resolve("scripts/update.py").exists())
         assertFalse(workspace.projectDir(projectId).resolve(".github/workflows/sync.yml").exists())
-        assertEquals("ooobread/beancount-ledger", settings.config(projectId)?.fullName)
+        assertEquals("alice/my-ledger", settings.config(projectId)?.fullName)
         assertTrue(tokenStore.hasToken(projectId))
         assertEquals(listOf(projectId), importedProjects)
     }
@@ -121,7 +121,7 @@ class GitHubSyncControllerTest {
         fakeApi.commitRemoteEdit(
             "main",
             mapOf(
-                "txns/2026/2026-12_wei-iphone.bean" to
+                "txns/2026/2026-12_mobile.bean" to
                     "2026-12-13 * \"Tea\"\n  Expenses:Food  12.00 CNY\n  Assets:Cash\n",
             ),
         )
@@ -132,7 +132,7 @@ class GitHubSyncControllerTest {
         ctrl.syncBlocking(projectId)
 
         val dir = workspace.projectDir(projectId)
-        assertTrue(dir.resolve("txns/2026/2026-12_wei-iphone.bean").isFile)
+        assertTrue(dir.resolve("txns/2026/2026-12_mobile.bean").isFile)
         assertTrue(ledgerUpdates.contains(projectId))
         // Remote now contains both the pushed local edit AND the untouched scripts/ci files
         val headFiles = fakeApi.headFiles("main")
@@ -192,7 +192,7 @@ class GitHubSyncControllerTest {
     fun `empty repository is initialized with main file and remaining files`() = runBlocking {
         val projectId = "empty-repo"
         workspace.createProject(projectId, title = "Empty Repo")
-        settings.saveConfig(projectId, GitHubSyncConfig("ooobread", "new-ledger", "main"))
+        settings.saveConfig(projectId, GitHubSyncConfig("alice", "new-ledger", "main"))
         tokenStore.store(projectId, "ghp_secret".toCharArray())
         val ctrl = controller()
         ctrl.useProject(projectId)
@@ -216,13 +216,13 @@ class GitHubSyncControllerTest {
         )
         val ctrl = controller()
         pendingTokenHelper(ctrl)
-        ctrl.importer.inspectRepositoryBlocking("ooobread", "beancount-ledger", "main", "")
+        ctrl.importer.inspectRepositoryBlocking("alice", "my-ledger", "main", "")
         val preview = (ctrl.importer.importState.value as GitHubImportState.Preview).preview
         return ctrl.importer.importFromPreviewBlocking(preview, "main.bean", "Ledger", enableAutoSync = true)!!
     }
 
     private fun pendingTokenHelper(ctrl: GitHubSyncController) {
-        ctrl.importer.inspectRepositoryForImport("ooobread/beancount-ledger", "main", "", "ghp_test".toCharArray())
+        ctrl.importer.inspectRepositoryForImport("alice/my-ledger", "main", "", "ghp_test".toCharArray())
     }
 }
 

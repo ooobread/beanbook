@@ -700,7 +700,7 @@
     <string name="github_sync_last_days">上次同步于 %1$d 天前。</string>
     <string name="github_sync_repo_heading">仓库连接</string>
     <string name="github_sync_repo_label">GitHub 仓库（owner/repo 或链接）</string>
-    <string name="github_sync_repo_hint">ooobread/beancount-ledger</string>
+    <string name="github_sync_repo_hint">owner/repo</string>
     <string name="github_sync_branch_label">分支名称</string>
     <string name="github_sync_subpath_label">子目录（可选）</string>
     <string name="github_sync_subpath_hint">账本位于仓库根目录时留空即可</string>
