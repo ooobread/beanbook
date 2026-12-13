@@ -447,6 +447,13 @@ internal fun MoreMenu(
                                 onClick = { touring = true },
                             )
                         }
+                        if (io.github.pintofi.beanbook.app.update.AppUpdates.AVAILABLE) {
+                            item {
+                                io.github.pintofi.beanbook.app.update.AppUpdateMoreRow(
+                                    onOpenUpdates = { onOpen(MoreSection.ABOUT) },
+                                )
+                            }
+                        }
                     }
                     rows.forEach { entry ->
                         item {

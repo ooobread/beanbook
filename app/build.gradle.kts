@@ -104,10 +104,10 @@ android {
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         // The release number. Each APK adds a one-digit ABI suffix to it (see androidComponents
-        // below), so 10 produces 100 (universal), 101 (arm64-v8a) and 102 (x86_64). Raise this by one for every release, and
+        // below), so 11 produces 110 (universal), 111 (arm64-v8a) and 112 (x86_64). Raise this by one for every release, and
         // versionName with it.
-        versionCode = 10
-        versionName = "1.0.8.1"
+        versionCode = 11
+        versionName = "1.0.8.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }

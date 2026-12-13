@@ -1,11 +1,13 @@
 # Streamlined CI and GitHub Release workflow for the Beanbook CN fork.
 #
 # - Push to feat/cn-ledger or main, or manual workflow_dispatch:
-#   runs Python + Kotlin unit tests + detekt and uploads Expert APKs as workflow artifacts
-#   (signed Release APKs when signing secrets are configured, otherwise installable Debug APKs).
-# - Push a `cn-v*` tag (e.g. `cn-v1.0.8-cn.1` or `cn-v1.0.8.1`):
-#   requires signing secrets and publishes a Draft GitHub Release with signed Expert APKs
-#   and SHA-256 checksums, without colliding with upstream `v*` release workflows.
+#   runs Python + Kotlin unit tests (Play + Expert), detekt, Play flavor boundaries,
+#   Android Lint, APK verification (aapt2 + apksigner) and uploads Expert APKs as artifacts.
+# - Push a `cn-v*` tag (e.g. `cn-v1.0.8.2`):
+#   requires tag/versionName match and signing secrets, verifies every release APK with
+#   aapt2 and apksigner, and publishes an official (non-draft) GitHub Release with signed
+#   Expert APKs and SHA-256 checksums so the in-app updater discovers it immediately via
+#   `/releases/latest`.
 name: Build & Release CN
 
 on:
@@ -84,6 +86,25 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Read app version and verify release tag
+        id: meta
+        run: |
+          VERSION="$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts | head -1)"
+          VCODE="$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' app/build.gradle.kts | head -1)"
+          if [ -z "$VERSION" ] || [ -z "$VCODE" ]; then
+            echo "::error::Could not parse versionName or versionCode from app/build.gradle.kts"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VCODE" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            if [ "cn-v$VERSION" != "$GITHUB_REF_NAME" ]; then
+              echo "::error::tag $GITHUB_REF_NAME does not match versionName $VERSION in app/build.gradle.kts"
+              exit 1
+            fi
+            echo "Verified tag $GITHUB_REF_NAME matches versionName=$VERSION (versionCode=$VCODE)"
+          fi
+
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -109,11 +130,15 @@ jobs:
           echo "BCA_WHEEL_DIR=$WHEELS" >> "$GITHUB_ENV"
           echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
 
-      - name: Run Kotlin unit tests and detekt
+      - name: Run Kotlin unit tests, detekt, and Play boundary gate
         run: >-
           ./gradlew :core-domain:test :core-data:test :core-engine:test
-          :app:testPlayDebugUnitTest :engine-remote:test detekt
+          :app:testPlayDebugUnitTest :app:testExpertDebugUnitTest
+          :engine-remote:test detekt :app:verifyPlayFlavorBoundaries
           -Pbeancount.wheelDir="$BCA_WHEEL_DIR"
+
+      - name: Run Android Lint on Expert Debug
+        run: ./gradlew :app:lintExpertDebug -Pbeancount.wheelDir="$BCA_WHEEL_DIR"
 
       - name: Detect signing secrets
         id: signing
@@ -149,13 +174,38 @@ jobs:
             exit 1
           fi
 
+      - name: Verify release APKs with aapt2 and apksigner
+        if: steps.signing.outputs.ready == 'true'
+        run: |
+          set -eu
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)"
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
+          VERSION="${{ steps.meta.outputs.version }}"
+          RELEASE="${{ steps.meta.outputs.version_code }}"
+          for pair in universal:0 arm64-v8a:1 x86_64:2; do
+            abi="${pair%%:*}"
+            want_code=$((RELEASE * 10 + ${pair##*:}))
+            apk="app/build/outputs/apk/expert/release/app-expert-$abi-release.apk"
+            badging="$("$AAPT2" dump badging "$apk")"
+            got_pkg="$(printf '%s\n' "$badging" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)"
+            got_code="$(printf '%s\n' "$badging" | sed -n "s/^package:.* versionCode='\([0-9]*\)'.*/\1/p" | head -1)"
+            got_ver="$(printf '%s\n' "$badging" | sed -n "s/^package:.* versionName='\([^']*\)'.*/\1/p" | head -1)"
+            echo "$abi: pkg=$got_pkg versionCode=$got_code (want $want_code) versionName=$got_ver (want $VERSION)"
+            test "$got_pkg" = "io.github.ooobread.beanbook.expert"
+            test "$got_code" = "$want_code"
+            test "$got_ver" = "$VERSION"
+            printf '%s\n' "$badging" | grep -q "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'"
+            "$APKSIGNER" verify --verbose "$apk"
+          done
+
       - name: Build Expert Debug APK (fallback when signing secrets are absent)
         if: steps.signing.outputs.ready != 'true'
         run: ./gradlew :app:assembleExpertDebug -Pbeancount.wheelDir="$BCA_WHEEL_DIR"
 
-      - name: Package APKs and SHA-256 checksums
+      - name: Package APKs, SHA-256 checksums, and release notes
         run: |
-          VERSION="$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts | head -1)"
+          set -eu
+          VERSION="${{ steps.meta.outputs.version }}"
           mkdir -p dist
           if [ "${{ steps.signing.outputs.ready }}" = "true" ]; then
             for abi in arm64-v8a x86_64 universal; do
@@ -168,6 +218,21 @@ jobs:
           fi
           (cd dist && sha256sum beanbook-cn-*.apk) | tee dist/checksums.txt
           test -s dist/checksums.txt
+          {
+            if [ -s "release-notes/cn-$VERSION.md" ]; then
+              cat "release-notes/cn-$VERSION.md"
+            else
+              echo "### Beanbook CN v$VERSION"
+              echo ""
+              echo "Signed Expert release APKs for Android (\`arm64-v8a\`, \`x86_64\`, \`universal\`)."
+            fi
+            echo ""
+            echo "### SHA-256 校验值（checksums.txt）"
+            echo ""
+            echo '```text'
+            cat dist/checksums.txt
+            echo '```'
+          } > dist/release-notes.md
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -176,13 +241,16 @@ jobs:
           path: dist/*
           retention-days: 30
 
-      - name: Publish Draft GitHub Release on cn-v* tag
+      - name: Publish official GitHub Release on cn-v* tag
         if: github.ref_type == 'tag' && steps.signing.outputs.ready == 'true'
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
+          name: Beanbook CN v${{ steps.meta.outputs.version }}
+          body_path: dist/release-notes.md
           files: |
             dist/*.apk
             dist/checksums.txt
-          generate_release_notes: true
-          draft: true
+          draft: false
+          prerelease: false
+          make_latest: "true"
           fail_on_unmatched_files: true

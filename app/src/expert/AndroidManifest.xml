@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Expert edition only.
+
+  In-app updates download a release APK from GitHub Releases, verify its SHA-256 digest and
+  signing certificate against the running app, and commit a PackageInstaller session. Android
+  requires REQUEST_INSTALL_PACKAGES for MODE_FULL_INSTALL sessions.
+
+  Play flavor builds never merge this manifest, and :verifyPlayFlavorBoundaries enforces that
+  neither this permission nor any installer API reaches src/play or shared modules.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <receiver
+            android:name=".update.AppUpdateInstallReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

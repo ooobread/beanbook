@@ -44,16 +44,13 @@ val forbiddenPlaySourcePatterns = listOf(
 )
 
 /**
- * D3, widened: **no** edition may install a package.
+ * D3: the Play edition (and all shared modules) must never contain self-update / APK-installer
+ * APIs or permissions.
  *
- * These three were play-only rules, because Expert shipped a self-updater and needed the API
- * and the permission. That updater is gone: Android already refuses any package not
- * signed with the key that signed the installed app, which is the check that protects an
- * update, so ours only added a paste-a-code step and a sensitive permission. With no caller
- * left in either flavor, the honest rule is the stronger one — and it is what stops the
- * subsystem being rebuilt without a decision, in Expert as much as in Play.
- *
- * Scanned across `src/main`, `src/play` and `src/expert`, and their manifests.
+ * The sideloaded Expert edition ships a signed GitHub Releases self-updater in `src/expert`
+ * (checked by SHA-256 and signing certificate match before committing a session). Play updates
+ * come solely from Google Play, so these patterns stay forbidden across `src/play`, `src/main`,
+ * every shared library module, and all their manifests.
  */
 val forbiddenInstallerPatterns = listOf(
     Regex("""PackageInstaller"""),
@@ -282,7 +279,7 @@ val verifyPlayFlavorBoundaries = tasks.register("verifyPlayFlavorBoundaries") {
             }
         }
 
-        // --- R9 and D3: neither an interpreter nor an installer in the app process -----
+        // --- R9: no Python interpreter in the app process across either edition -------
         val appProcessDirs = listOf(file("src/main"), file("src/play"), file("src/expert"))
         for (dir in appProcessDirs) {
             if (!dir.exists()) continue
@@ -297,18 +294,27 @@ val verifyPlayFlavorBoundaries = tasks.register("verifyPlayFlavorBoundaries") {
                                 "interpreter in the app process; go through the engine binder"
                         }
                     }
+                }
+        }
+
+        // --- D3: no package-installer code or permission in Play or shared modules ----
+        for (dir in playSourceDirs) {
+            if (!dir.exists()) continue
+            dir.walkTopDown()
+                .filter { it.isFile && (it.extension == "kt" || it.extension == "java") }
+                .forEach { source ->
+                    val text = stripComments(source.readText())
                     for (pattern in forbiddenInstallerPatterns) {
                         if (pattern.containsMatchIn(text)) {
                             violations += "D3: /${pattern.pattern}/ in " +
-                                "${source.relativeTo(projectDir)} would install a package; " +
-                                "no edition does that any more"
+                                "${source.relativeTo(projectDir)} would install a package " +
+                                "in code compiled into the Play edition"
                         }
                     }
                 }
         }
 
-        // Both editions' manifests, not only play's: the permission is forbidden everywhere.
-        for (manifest in appProcessDirs.map { File(it, "AndroidManifest.xml") }) {
+        for (manifest in manifestFiles) {
             if (!manifest.exists()) continue
             val text = manifest.readText()
             for (pattern in forbiddenInstallerPatterns) {

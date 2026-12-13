@@ -47,8 +47,8 @@ import androidx.compose.ui.unit.dp
 import io.github.pintofi.beanbook.app.ui.loadLicences
 import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
 
-/** Where the source lives. The repository is public; nothing here is fetched from it. */
-private const val SOURCE_URL = "https://github.com/PintoFi/beanbook"
+/** Where the CN fork source lives. The repository is public. */
+private const val SOURCE_URL = "https://github.com/ooobread/beanbook"
 
 /** Where to write about the app. */
 private const val CONTACT_EMAIL = "pintofinan@gmail.com"
@@ -130,6 +130,8 @@ fun AboutSection(onOpenLicences: () -> Unit, modifier: Modifier = Modifier) {
                     textAlign = TextAlign.Center,
                 )
             }
+
+            io.github.pintofi.beanbook.app.update.AppUpdateSection()
 
             if (whatsNew) {
                 WhatsNewSheet(releases = remember { loadWhatsNew(context) }, onDismiss = { whatsNew = false })
