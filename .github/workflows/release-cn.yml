@@ -1,0 +1,188 @@
+# Streamlined CI and GitHub Release workflow for the Beanbook CN fork.
+#
+# - Push to feat/cn-ledger or main, or manual workflow_dispatch:
+#   runs Python + Kotlin unit tests + detekt and uploads Expert APKs as workflow artifacts
+#   (signed Release APKs when signing secrets are configured, otherwise installable Debug APKs).
+# - Push a `cn-v*` tag (e.g. `cn-v1.0.8-cn.1` or `cn-v1.0.8.1`):
+#   requires signing secrets and publishes a Draft GitHub Release with signed Expert APKs
+#   and SHA-256 checksums, without colliding with upstream `v*` release workflows.
+name: Build & Release CN
+
+on:
+  push:
+    branches: ["feat/cn-ledger", "main"]
+    tags: ["cn-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wheels:
+    name: Cross-build Android wheels
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+
+      - name: Cache built wheels
+        id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: wheels
+          key: android-wheels-${{ hashFiles('engine-local/wheels.lock', 'engine-local/build-backends.lock', 'tools/build-wheels.sh') }}
+
+      - name: Android SDK command-line tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: ""
+
+      - name: Rust Android targets
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: rustup target add aarch64-linux-android x86_64-linux-android
+
+      - name: Build Android wheels
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: tools/build-wheels.sh --out wheels
+
+      - name: Verify wheel build paths
+        run: python3 tools/check-build-paths.py wheels/*.whl
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-wheels-cn
+          path: wheels/*.whl
+          retention-days: 7
+
+  python:
+    name: Python engine tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+
+      - name: Run Python engine unit tests
+        run: |
+          pip install --quiet "beancount==3.2.3" "fava==1.30.15"
+          python -m unittest discover -s engine-local/src/test/python -v
+
+  build-and-release:
+    name: Test, build & publish CN APK
+    needs: [wheels, python]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: android-wheels-cn
+          path: wheels
+
+      - name: Pin wheels and set reproducible epoch
+        run: |
+          WHEELS="$GITHUB_WORKSPACE/wheels"
+          python3 tools/lock-python.py --refresh-local --wheel-dir "$WHEELS"
+          echo "BCA_WHEEL_DIR=$WHEELS" >> "$GITHUB_ENV"
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+
+      - name: Run Kotlin unit tests and detekt
+        run: >-
+          ./gradlew :core-domain:test :core-data:test :core-engine:test
+          :app:testPlayDebugUnitTest :engine-remote:test detekt
+          -Pbeancount.wheelDir="$BCA_WHEEL_DIR"
+
+      - name: Detect signing secrets
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.BCA_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.BCA_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BCA_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.BCA_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "BCA_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+              echo "::error::Tag release requires BCA_KEYSTORE_BASE64, BCA_KEYSTORE_PASSWORD, BCA_KEY_ALIAS, BCA_KEY_PASSWORD secrets"
+              exit 1
+            fi
+            echo "::notice::Signing secrets not configured yet; building installable Expert Debug APK"
+          fi
+
+      - name: Build signed Expert Release APK
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          BCA_KEYSTORE_PASSWORD: ${{ secrets.BCA_KEYSTORE_PASSWORD }}
+          BCA_KEY_ALIAS: ${{ secrets.BCA_KEY_ALIAS }}
+          BCA_KEY_PASSWORD: ${{ secrets.BCA_KEY_PASSWORD }}
+        run: |
+          ./gradlew :app:assembleExpertRelease -Pbeancount.wheelDir="$BCA_WHEEL_DIR"
+          if ls app/build/outputs/apk/expert/release/*-unsigned.apk >/dev/null 2>&1; then
+            echo "::error::Unsigned APK produced; check signing secrets"
+            exit 1
+          fi
+
+      - name: Build Expert Debug APK (fallback when signing secrets are absent)
+        if: steps.signing.outputs.ready != 'true'
+        run: ./gradlew :app:assembleExpertDebug -Pbeancount.wheelDir="$BCA_WHEEL_DIR"
+
+      - name: Package APKs and SHA-256 checksums
+        run: |
+          VERSION="$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts | head -1)"
+          mkdir -p dist
+          if [ "${{ steps.signing.outputs.ready }}" = "true" ]; then
+            for abi in arm64-v8a x86_64 universal; do
+              cp "app/build/outputs/apk/expert/release/app-expert-$abi-release.apk" "dist/beanbook-cn-$VERSION-$abi.apk"
+            done
+          else
+            for abi in arm64-v8a universal; do
+              cp "app/build/outputs/apk/expert/debug/app-expert-$abi-debug.apk" "dist/beanbook-cn-$VERSION-$abi-debug.apk"
+            done
+          fi
+          (cd dist && sha256sum beanbook-cn-*.apk) | tee dist/checksums.txt
+          test -s dist/checksums.txt
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: beanbook-cn-apks
+          path: dist/*
+          retention-days: 30
+
+      - name: Publish Draft GitHub Release on cn-v* tag
+        if: github.ref_type == 'tag' && steps.signing.outputs.ready == 'true'
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          files: |
+            dist/*.apk
+            dist/checksums.txt
+          generate_release_notes: true
+          draft: true
+          fail_on_unmatched_files: true

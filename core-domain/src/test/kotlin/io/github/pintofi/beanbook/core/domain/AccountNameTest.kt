@@ -67,21 +67,34 @@ class AccountNameTest {
         )
     }
 
-    // What Beancount 3.2.3 accepts, checked against its loader: only the first character after the
-    // root has to be an upper-case letter or a digit.
+    // Extended Beancount 3.2.3 rule (matching compat_cn.py): each component after the root
+    // starts with an upper-case letter, a Han character or a digit.
     @Test fun `names follow what Beancount accepts, not just what its lexer reads`() {
         val accepted = listOf(
-            "Expenses:Ärzte", "Expenses:Käse", "Expenses:Straße", "Assets:Girokonto-Süd", "Expenses:1ä",
+            "Expenses:Ärzte",
+            "Expenses:Käse",
+            "Expenses:Straße",
+            "Assets:Girokonto-Süd",
+            "Expenses:1ä",
+            "Expenses:日本",
+            "Assets:专项资金:个人养老金",
+            "Expenses:饮食:外卖",
+            "Liabilities:信用卡:中国银行4627",
         )
         for (ok in accepted) {
             assertTrue(AccountName.problems(ok).isEmpty(), ok)
         }
         val refused = listOf(
-            "Expenses:ärzte", "Expenses:ä", "Expenses:日本", "Expenses:😀", "Expenses:Foo Bar", "Expenses:Foo\u3000Bar",
+            "Expenses:ärzte", "Expenses:ä", "Expenses:😀", "Expenses:Foo Bar", "Expenses:Foo\u3000Bar",
         )
         for (bad in refused) {
             assertEquals(listOf(AccountProblem.BadComponent(bad.substringAfter(':'))), AccountName.problems(bad), bad)
         }
+    }
+
+    @Test fun `chinese account components are normalised without stripping characters`() {
+        assertEquals("饮食:外卖", AccountName.normalise("饮食:外卖"))
+        assertEquals("专项资金:个人-养老金", AccountName.normalise("专项资金:个人 养老金"))
     }
 
     @Test fun `a decomposed name is accepted and typed text is composed`() {

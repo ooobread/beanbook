@@ -141,6 +141,10 @@ def _start(ledger_path: str, token: str, poll_watcher: bool, plugin_dirs: str) -
     # those itself before Fava imports an extension that needs them.
     plugins.preload_companion_libraries(plugin_dirs)
 
+    import compat_cn
+
+    compat_cn.enable_chinese_accounts()
+
     import source_saves
 
     source_saves.install()

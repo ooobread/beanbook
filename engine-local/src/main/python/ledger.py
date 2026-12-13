@@ -239,6 +239,10 @@ def _load(ledger_path: str, plugin_dirs: str, allow_bridge: bool):
     Returns (entries, errors, options_map, plugin_failure, load_ms). Shared by `inspect` and
     `matching_transactions` so a filter is applied to exactly the entries the summary was built from.
     """
+    import compat_cn
+
+    compat_cn.enable_chinese_accounts()
+
     from beancount import loader
 
     import plugins

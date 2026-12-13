@@ -17,8 +17,8 @@ sealed interface AccountProblem {
 
     data class BadComponent(val text: String) : AccountProblem {
         override fun describe(roots: AccountNames) =
-            "Each part starts with a capital letter or a number, and has only letters, numbers and " +
-                "hyphens: Food:Coffee, not \"$text\"."
+            "Each part starts with a capital letter, Chinese character or number, and has only " +
+                "letters, numbers and hyphens: Food:Coffee, not \"$text\"."
     }
 
     data object EmptyComponent : AccountProblem {
@@ -38,11 +38,10 @@ sealed interface AccountProblem {
  * valid; the first part must be one of the five roots, under whatever names this ledger gives them.
  */
 object AccountName {
-    // Beancount's own rule for a name it will accept (ACC_COMP_NAME_RE in grammar.py, 3.2.3): the
-    // first character after the root is an upper-case letter or a digit, the rest letters, digits
-    // and hyphens. Narrower than what its lexer reads (BeancountText.ACCOUNT), because this rule
-    // decides what the app writes. Combining marks are allowed so a decomposed "Ärzte" passes.
-    private val FIRST = Regex("""[\p{Lu}\p{Nd}][\p{L}\p{M}\p{Nd}\-]*""")
+    // Extended from Beancount 3.2.3's ACC_COMP_NAME_RE to also allow Han characters at component
+    // starts (matching engine-local/src/main/python/compat_cn.py), while keeping combining marks
+    // allowed so decomposed letters like "Ärzte" still pass.
+    private val FIRST = Regex("""[\p{Lu}\p{IsHan}\p{Nd}][\p{L}\p{M}\p{Nd}\-]*""")
 
     /** Everything wrong with [name], in the order a person would fix it. Empty when it is usable. */
     fun problems(

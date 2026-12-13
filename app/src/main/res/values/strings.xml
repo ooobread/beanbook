@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Beanbook</string>
+    <string name="app_name">Beanbook CN</string>
     <string name="shortcut_new_entry_short">New entry</string>
     <string name="shortcut_new_entry_long">Add a new entry</string>
     <!-- The widget picker's line under each widget. -->

@@ -45,6 +45,10 @@ def validate(main_file: str) -> str:
     the caller decides what to do about them.
     """
     try:
+        import compat_cn
+
+        compat_cn.enable_chinese_accounts()
+
         from beancount import loader
 
         _entries, errors, _options = loader.load_file(main_file)

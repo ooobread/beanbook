@@ -571,6 +571,10 @@ def run_script(
     previous_dir = None
     work_dir = str(Path(ledger_path).resolve().parent) if ledger_path else ""
 
+    import compat_cn
+
+    compat_cn.enable_chinese_accounts()
+
     try:
         if work_dir and os.path.isdir(work_dir):
             previous_dir = os.getcwd()
