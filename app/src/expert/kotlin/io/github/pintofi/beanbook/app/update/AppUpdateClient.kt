@@ -16,7 +16,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /** Typed failure reasons returned by [AppUpdateClient]. */
-internal sealed class UpdateNetworkException(val kind: Kind, detail: String? = null) : IOException(detail) {
+internal class UpdateNetworkException(val kind: Kind, detail: String? = null) : IOException(detail) {
     enum class Kind {
         RATE_LIMITED,
         NO_RELEASE,
