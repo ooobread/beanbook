@@ -36,7 +36,7 @@ class HomeInsightsTest {
         links = emptyList(),
         postings = listOf(
             JournalPosting(account, Amount(BigDecimal(value), currency)),
-            JournalPosting("Assets:Cash", Amount(BigDecimal("-$value"), currency)),
+            JournalPosting("Assets:Cash", Amount(BigDecimal(value).negate(), currency)),
         ),
         file = "main.beancount",
         line = line,
@@ -286,7 +286,7 @@ class HomeInsightsTest {
         )
 
         assertEquals(usd("150.00"), report.total)
-        assertEquals(usd("0"), report.previousTotal)
+        assertEquals(usd("0.00"), report.previousTotal)
         assertEquals(usd("100.00"), report.extraTotal)
         assertTrue(report.categories.any { it.account == "Liabilities:Installments" && it.amount == usd("100.00") })
     }

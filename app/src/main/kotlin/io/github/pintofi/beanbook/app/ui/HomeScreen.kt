@@ -542,18 +542,20 @@ private fun CashFlowCard(
         if (extraAccounts.isNotEmpty()) {
             ExtraAccountsCaption(extraAccounts, report.extraSpending, ledger.format, hideAmounts)
         }
-        if (layout.compare && report.previousBalance != null) {
-            val against = periodAgainstLabel(layout.period)
-            Text(
-                stringResource(
-                    R.string.home_cash_flow_previous,
-                    against,
-                    money(report.previousBalance, ledger.format, hideAmounts),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = Measure.snug),
-            )
+        if (layout.compare) {
+            report.previousBalance?.let { previous ->
+                val against = periodAgainstLabel(layout.period)
+                Text(
+                    stringResource(
+                        R.string.home_cash_flow_previous,
+                        against,
+                        money(previous, ledger.format, hideAmounts),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = Measure.snug),
+                )
+            }
         }
         if (report.ignoredCurrencies.isNotEmpty()) {
             Notice(NoticeTone.QUIET, modifier = Modifier.padding(top = Measure.snug)) {

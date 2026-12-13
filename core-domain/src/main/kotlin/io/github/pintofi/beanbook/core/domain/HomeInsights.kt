@@ -239,6 +239,26 @@ object HomeInsights {
         )
     }
 
+    private class CashFlowBucket {
+        val income = mutableMapOf<String, BigDecimal>()
+        val spending = mutableMapOf<String, BigDecimal>()
+        val extra = mutableMapOf<String, BigDecimal>()
+        var active = false
+
+        fun record(amount: Amount, isIncome: Boolean, isExtra: Boolean) {
+            active = true
+            if (isIncome) {
+                income.merge(amount.currency, amount.number.negate(), BigDecimal::add)
+            } else {
+                spending.merge(amount.currency, amount.number, BigDecimal::add)
+                if (isExtra) extra.merge(amount.currency, amount.number, BigDecimal::add)
+            }
+        }
+
+        fun balanceIn(currency: String): BigDecimal =
+            (income[currency] ?: BigDecimal.ZERO).subtract(spending[currency] ?: BigDecimal.ZERO)
+    }
+
     /**
      * Net balance, income and spending over [period], aligning with
      * `-(Income + Expenses + extraSpendingAccounts)` so installment accounts can be reflected
@@ -257,55 +277,35 @@ object HomeInsights {
         val now = period.range(today)
         val before = period.previousRange(today)
 
-        val currentIncome = mutableMapOf<String, BigDecimal>()
-        val pastIncome = mutableMapOf<String, BigDecimal>()
-        val currentSpending = mutableMapOf<String, BigDecimal>()
-        val pastSpending = mutableMapOf<String, BigDecimal>()
-        val currentExtra = mutableMapOf<String, BigDecimal>()
+        val current = CashFlowBucket()
+        val past = CashFlowBucket()
         val seenCurrencies = mutableMapOf<String, BigDecimal>()
         val book = PriceBook(ledger.rates)
         val operating = ledger.operatingCurrencies.firstOrNull()
-        var hasCurrentActivity = false
-        var hasPastActivity = false
 
         ledger.journal.forEach { entry ->
             val date = runCatching { LocalDate.parse(entry.date) }.getOrNull() ?: return@forEach
-            val isNow = date in now
-            val isBefore = !isNow && date in before
-            if (!isNow && !isBefore) return@forEach
-
+            val bucket = when (date) {
+                in now -> current
+                in before -> past
+                else -> return@forEach
+            }
             entry.postings.forEach { posting ->
                 val inIncome = isUnder(posting.account, incomeRoot)
                 val inExpenses = !inIncome && isUnder(posting.account, expensesRoot)
                 val inExtra = !inIncome && !inExpenses && matchesAny(posting.account, normalizedExtra)
                 if (!inIncome && !inExpenses && !inExtra) return@forEach
                 val amount = valuation.ofPosting(posting, book, operating) ?: return@forEach
-
-                if (isNow) {
-                    hasCurrentActivity = true
+                bucket.record(amount, inIncome, inExtra)
+                if (bucket === current) {
                     seenCurrencies.merge(amount.currency, amount.number.abs(), BigDecimal::add)
-                    if (inIncome) {
-                        currentIncome.merge(amount.currency, amount.number.negate(), BigDecimal::add)
-                    } else {
-                        currentSpending.merge(amount.currency, amount.number, BigDecimal::add)
-                        if (inExtra) {
-                            currentExtra.merge(amount.currency, amount.number, BigDecimal::add)
-                        }
-                    }
-                } else {
-                    hasPastActivity = true
-                    if (inIncome) {
-                        pastIncome.merge(amount.currency, amount.number.negate(), BigDecimal::add)
-                    } else {
-                        pastSpending.merge(amount.currency, amount.number, BigDecimal::add)
-                    }
                 }
             }
         }
 
         val currency = resolveCurrency(ledger, seenCurrencies)
-        if (currency.isEmpty() || !hasCurrentActivity) {
-            val fallback = if (currency.isEmpty()) "USD" else currency
+        if (currency.isEmpty() || !current.active) {
+            val fallback = currency.ifEmpty { "USD" }
             return CashFlowReport(
                 period = period,
                 currency = currency,
@@ -319,29 +319,19 @@ object HomeInsights {
             )
         }
 
-        val incomeAmt = currentIncome[currency] ?: BigDecimal.ZERO
-        val spendingAmt = currentSpending[currency] ?: BigDecimal.ZERO
-        val balanceAmt = incomeAmt.subtract(spendingAmt)
         val extraAmt = if (normalizedExtra.isEmpty()) {
             null
         } else {
-            Amount(currentExtra[currency] ?: BigDecimal.ZERO, currency)
-        }
-        val prevBalance = if (!hasPastActivity) {
-            null
-        } else {
-            val pInc = pastIncome[currency] ?: BigDecimal.ZERO
-            val pSpd = pastSpending[currency] ?: BigDecimal.ZERO
-            Amount(pInc.subtract(pSpd), currency)
+            Amount(current.extra[currency] ?: BigDecimal.ZERO, currency)
         }
         return CashFlowReport(
             period = period,
             currency = currency,
-            balance = Amount(balanceAmt, currency),
-            income = Amount(incomeAmt, currency),
-            spending = Amount(spendingAmt, currency),
+            balance = Amount(current.balanceIn(currency), currency),
+            income = Amount(current.income[currency] ?: BigDecimal.ZERO, currency),
+            spending = Amount(current.spending[currency] ?: BigDecimal.ZERO, currency),
             extraSpending = extraAmt,
-            previousBalance = prevBalance,
+            previousBalance = if (past.active) Amount(past.balanceIn(currency), currency) else null,
             ignoredCurrencies = seenCurrencies.keys.filterNot { it == currency }.sorted(),
             isEmpty = false,
         )
