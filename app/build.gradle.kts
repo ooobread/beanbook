@@ -107,7 +107,7 @@ android {
         // below), so 10 produces 100 (universal), 101 (arm64-v8a) and 102 (x86_64). Raise this by one for every release, and
         // versionName with it.
         versionCode = 10
-        versionName = "1.0.8-cn.1"
+        versionName = "1.0.8.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
