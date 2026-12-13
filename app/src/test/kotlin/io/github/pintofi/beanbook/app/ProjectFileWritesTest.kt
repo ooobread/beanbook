@@ -29,11 +29,14 @@ class ProjectFileWritesTest {
         "app/DocumentActions.kt" to 1, // the diagnostics report, in the cache folder
         "app/MainActivity.kt" to 2, // debug-only test hooks, behind BuildConfig.DEBUG
         "app/ScreenWiring.kt" to 1, // the raw editor save reloads the main file; the write is EditorController's
+        "app/github/GitHubSyncEngine.kt" to 1, // calls writer.delete(); all ledger writes go through ProjectWriter
+        "app/github/GitHubSyncOps.kt" to 1, // deletes temp zipball in cacheDir; never writes project files
         "app/mirror/MirrorController.kt" to 11, // Mirror's own state; ledger files go through the writer
         "app/onboarding/NewLedgerSetup.kt" to 6, // the setup draft, outside the project tree
         "app/storage/SafBridge.kt" to 1, // copies out to a folder the person chose
         "core/data/BackupArchive.kt" to 12, // writes the archive, app data and plugin list; restore stages them
         "core/data/DocumentStore.kt" to 11, // documents and the document trash, not Beancount files
+        "core/data/GitHubSync.kt" to 5, // GitHub sync snapshot in cache dir, outside the project tree
         "core/data/HeldWrites.kt" to 5, // writes held for the person's decision, outside the project
         "core/data/ImportExport.kt" to 9, // import (the person's choice) and export copies
         "core/data/MirrorPlan.kt" to 5, // planning; applied through the writer
