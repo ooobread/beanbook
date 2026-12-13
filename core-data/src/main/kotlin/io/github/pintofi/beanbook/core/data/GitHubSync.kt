@@ -213,11 +213,12 @@ object GitHubSyncScope {
     private fun candidatePriority(path: String): Int {
         val isRoot = '/' !in path
         val name = path.substringAfterLast('/').lowercase(Locale.ROOT)
+        val isMainNamed = name == "main.bean" || ProjectWorkspace.isDefaultRoot(name)
         return when {
-            isRoot && (name == "main.bean" || name == "main.beancount") -> 0
+            isRoot && isMainNamed -> 0
             isRoot && !name.startsWith("accounts.") && !name.startsWith("prices.") -> 1
             isRoot -> 2
-            name == "main.bean" || name == "main.beancount" -> 3
+            isMainNamed -> 3
             else -> 4
         }
     }
