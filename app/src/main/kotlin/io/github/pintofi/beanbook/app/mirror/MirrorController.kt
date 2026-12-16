@@ -3,10 +3,12 @@ package io.github.pintofi.beanbook.app.mirror
 import io.github.pintofi.beanbook.app.plainReason
 import android.content.Context
 import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.diagnostics.Diagnostics
 import android.net.Uri
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import io.github.pintofi.beanbook.core.data.BackupArchive
+import io.github.pintofi.beanbook.core.data.ConflictCopies
 import io.github.pintofi.beanbook.core.data.MirrorAction
 import io.github.pintofi.beanbook.core.data.MirrorChoice
 import io.github.pintofi.beanbook.core.data.MirrorPlan
@@ -59,6 +61,9 @@ class MirrorController(
     private val state = MirrorState(workspace)
     private val pass = Mutex()
 
+    /** True while a pass runs: the commits the pass itself makes (pulling a file in) must not start another. */
+    internal val running = java.util.concurrent.atomic.AtomicBoolean(false)
+
     private val _conflicts = MutableStateFlow<List<MirrorAction.Conflict>>(emptyList())
     val conflicts: StateFlow<List<MirrorAction.Conflict>> = _conflicts.asStateFlow()
 
@@ -95,7 +100,19 @@ class MirrorController(
     val enabled: Boolean get() = settings.enabled() && folderUri != null
 
     fun setFolder(uri: String?) {
+        val changed = uri != settings.folderUri()
         settings.setFolder(uri)
+        if (changed) {
+            // What was synced with the old folder says nothing about the new one: kept, every file there would
+            // look deleted or changed. Forgotten, the next pass treats both sides as new, and a file that
+            // differs becomes a conflict to choose on rather than something overwritten.
+            settings.project?.let { id ->
+                state.clear(id)
+                hashCaches.remove(id)
+            }
+            _conflicts.value = emptyList()
+            _message.value = null
+        }
         _status.value = restingStatus()
     }
 
@@ -120,14 +137,26 @@ class MirrorController(
 
     /** Runs a pass if mirroring is on. Called after every successful commit, and by hand. */
     fun syncAfterCommit(projectId: String) {
-        if (!enabled) return
+        if (!enabled || running.get()) return
         sync(projectId, announce = false)
+    }
+
+    /**
+     * A pass for a moment a pass cannot have caused itself: a script ended, or the app came back. Unlike
+     * [syncAfterCommit] it is never dropped for a pass already running; it waits its turn, because a script that
+     * ends during the pass that started on resume would otherwise never be sent.
+     */
+    fun syncWhenIdle(projectId: String) {
+        if (enabled) sync(projectId, announce = false)
     }
 
     fun sync(projectId: String, announce: Boolean = true) {
         // A pass for a project the settings are not answering for would copy it into
         // another project's folder.
-        if (settings.project != projectId) return
+        if (settings.project != projectId) {
+            if (announce) _message.value = context.getString(R.string.mirror_other_ledger)
+            return
+        }
         val folder = folderUri ?: run {
             if (announce) _message.value = context.getString(R.string.mirror_choose_folder_first)
             return
@@ -137,13 +166,17 @@ class MirrorController(
             pass.withLock {
                 if (journal.pending(projectId).isNotEmpty()) {
                     // A write is in flight; the next commit will trigger another pass.
-                    Log.i(TAG, "mirror skipped: a write is in progress")
+                    Diagnostics.i(TAG, "mirror skipped: a write is in progress")
+                    if (announce) _message.value = context.getString(R.string.mirror_skipped_saving)
                     return@withLock
                 }
 
                 _status.value = MirrorStatus.Comparing
-                val outcome = withContext(Dispatchers.IO) {
-                    runCatching { runPass(projectId, Uri.parse(folder)) }
+                running.set(true)
+                val outcome = try {
+                    withContext(Dispatchers.IO) { runCatching { runPass(projectId, Uri.parse(folder)) } }
+                } finally {
+                    running.set(false)
                 }
                 outcome
                     .onSuccess { result ->
@@ -164,8 +197,14 @@ class MirrorController(
                                 ),
                             ),
                         )
-                        Log.w(TAG, "mirror pass failed", failure)
-                        _message.value = context.getString(R.string.mirror_failed_unchanged, reason)
+                        Diagnostics.w(TAG, "mirror pass failed: $failure", failure)
+                        val lost = failure is SecurityException ||
+                            failure.message?.contains("no longer reachable") == true
+                        _message.value = if (lost) {
+                            context.getString(R.string.mirror_folder_lost)
+                        } else {
+                            context.getString(R.string.mirror_failed_unchanged, reason)
+                        }
                         _status.value = MirrorStatus.Failed(reason)
                     }
             }
@@ -256,6 +295,7 @@ class MirrorController(
         }
         cache.retain(local.keys.map { "$LOCAL$it" }.toSet() + externalFiles.keys.map { "$EXTERNAL$it" })
         val plan = MirrorPlan.plan(local, external, state.read(projectId))
+        Diagnostics.i(TAG, describePlan(plan, local.size, external.size))
 
         val synced = state.read(projectId).toMutableMap()
         val committed = mutableListOf<String>()
@@ -333,6 +373,20 @@ class MirrorController(
         return MirrorPassOutcome(plan, committed, refused)
     }
 
+    /** One line for the log: how many files each side has and what the pass decided, by path. */
+    private fun describePlan(plan: MirrorPlanResult, here: Int, there: Int): String {
+        val decided = plan.actions.joinToString("; ") { action ->
+            val verb = when (action) {
+                is MirrorAction.PushOut -> "send"
+                is MirrorAction.PullIn -> "bring in"
+                is MirrorAction.DeleteThere -> "remove there"
+                is MirrorAction.Conflict -> "conflict"
+            }
+            "$verb ${action.path}"
+        }.ifEmpty { "nothing to do" }
+        return "mirror pass: $here here, $there there; $decided"
+    }
+
     /** What a pass planned, and what of it actually landed. */
     private data class MirrorPassOutcome(
         val plan: MirrorPlanResult,
@@ -359,7 +413,11 @@ class MirrorController(
         external: DocumentFile?,
     ) {
         if (external == null) return
-        val copy = File(projectDir, "${conflict.path}.conflict-${Instant.now().epochSecond}")
+        val theirs = read(external)
+        // The same copy is already kept while the conflict stands: keeping another on every pass fills the folder
+        // and pushes the person's own saves out of Undo.
+        if (ConflictCopies.alreadyKept(projectDir, conflict.path, theirs)) return
+        val copy = File(projectDir, "${conflict.path}${ConflictCopies.MARK}${Instant.now().epochSecond}")
         if (copy.exists()) return
         // A conflict copy is a new file inside the user's project, so it goes through the
         // same protocol as any other. Its name is not a Beancount extension, so it is not
@@ -368,7 +426,7 @@ class MirrorController(
             projectId = projectId,
             file = copy,
             expectedSha = "",
-            newContent = read(external),
+            newContent = theirs,
             operation = "mirror-conflict-copy",
         )
         // The history says "both versions kept", so it has to be true. Nothing is overwritten
@@ -534,6 +592,8 @@ class MirrorController(
         val existing = directory.findFile(name)
         val target = existing ?: directory.createFile("application/octet-stream", name)
             ?: error(context.getString(R.string.mirror_could_not_create_file, path))
+        // A folder provider that renames a new file would make it look deleted on the next pass.
+        if (target.name != name) error("your folder saved \"$path\" as \"${target.name}\"")
         context.contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(bytes) }
             ?: error(context.getString(R.string.mirror_write_denied, path))
     }

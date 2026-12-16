@@ -244,7 +244,8 @@ class PageReviewTest {
         val session = Session(CapturedPages().add(page("one.jpg"), PageStyle.GREYSCALE, automatic = true))
         open(session)
         PageStyle.entries.forEach { style ->
-            compose.onNodeWithContentDescription("Render page 1 in ${style.label()}").assertExists()
+            val label = context.getString(style.labelRes())
+            compose.onNodeWithContentDescription("Render page 1 in $label").assertExists()
         }
         compose.onNodeWithText("Black and white").assertExists()
         compose.onNodeWithText("Chosen automatically").assertIsDisplayed()

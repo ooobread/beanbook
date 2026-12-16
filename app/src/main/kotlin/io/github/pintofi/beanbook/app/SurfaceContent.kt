@@ -339,6 +339,8 @@ QuickAddScreen(
                             message = diagnostics.message,
                             readSystem = diagnostics.readSystem,
                             onCopyLine = diagnostics.onCopyLine,
+                            onCopyLines = diagnostics.onCopyLines,
+                            onShareText = diagnostics.onShareText,
                             modifier = Modifier.padding(padding),
                         )
 
@@ -355,7 +357,8 @@ QuickAddScreen(
 
                         MoreSection.FILES -> RawEditorScreen(
                             twoPane = twoPane,
-                            files = editor.files,
+                            folder = editor.folder,
+                            onShowFolder = editor.onShowFolder,
                             state = editor.state,
                             errors = ledger?.errors.orEmpty(),
                             message = editor.message,
@@ -364,6 +367,10 @@ QuickAddScreen(
                             onTextChanged = editor.onTextChanged,
                             onSave = editor.onSaveFile,
                             onDiscardDraft = editor.onDiscardDraft,
+                            checks = editor.checks,
+                            vocabulary = androidx.compose.runtime.remember(ledger) {
+                                ledger?.let { LedgerVocabulary.from(it) }
+                            },
                         )
 
                         MoreSection.ENTRY_FILES ->

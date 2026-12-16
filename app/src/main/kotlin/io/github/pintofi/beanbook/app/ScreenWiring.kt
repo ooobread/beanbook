@@ -1,6 +1,8 @@
 package io.github.pintofi.beanbook.app
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.pintofi.beanbook.app.ui.DocumentsUi
 import io.github.pintofi.beanbook.app.ui.EditorState
 import io.github.pintofi.beanbook.app.ui.EditorUi
@@ -28,17 +30,44 @@ internal fun MainActivity.projectsUi(
 )
 
 /** The raw editor's state and buttons for the open project. */
+@Composable
 internal fun editorUi(
     app: BeancountApplication,
     activeId: String,
     state: EditorState,
     message: String?,
     ledger: LedgerSnapshot?,
+    checks: io.github.pintofi.beanbook.app.engine.EditorChecks,
+): EditorUi {
+    val folder by app.editorController.folder.collectAsStateWithLifecycle()
+    return editorUiOf(app, activeId, state, message, ledger, checks, folder)
+}
+
+private fun editorUiOf(
+    app: BeancountApplication,
+    activeId: String,
+    state: EditorState,
+    message: String?,
+    ledger: LedgerSnapshot?,
+    checks: io.github.pintofi.beanbook.app.engine.EditorChecks,
+    folder: io.github.pintofi.beanbook.app.ui.FolderView?,
 ) = EditorUi(
     state = state,
+    checks = checks,
     message = message,
-    files = app.editorController.filesFor(activeId, ledger?.includedFiles.orEmpty()),
-    onOpenFile = { file -> app.editorController.open(activeId, file) },
+    folder = folder,
+    onShowFolder = { path ->
+        app.editorController.showFolder(
+            activeId,
+            path,
+            ledger?.includedFiles.orEmpty().toSet(),
+            app.mirror.conflicts.value.map { it.path }.toSet(),
+        ) {
+            if (app.mirror.folderUri == null) null
+            else io.github.pintofi.beanbook.core.data.MirrorState(app.workspace).read(activeId)
+        }
+    },
+    onOpenFile = { entry -> app.editorController.open(activeId, entry, ledger?.includedFiles.orEmpty().toSet()) },
     onCloseFile = { app.editorController.close(activeId) },
     onTextChanged = { text -> app.editorController.updateText(activeId, text) },
     onSaveFile = {

@@ -96,6 +96,31 @@ class ChineseAccountsTests(unittest.TestCase):
             balance_check,
         )
 
+    def test_check_source_accepts_chinese_subaccounts_and_reports_syntax_errors(self):
+        main_file = self._write("main.bean", VALID_LEDGER)
+        good_fragment = self._write(
+            "good.bean",
+            '2026-01-05 * "早餐" "豆浆"\n  Expenses:饮食:外卖  5.00 CNY\n  Assets:专项资金:个人养老金\n',
+        )
+        good_out = self.root / "good.json"
+        self.assertEqual(
+            writer.check_source(str(good_fragment), "good.bean", str(main_file), str(good_out)),
+            "ok",
+        )
+        self.assertEqual(json.loads(good_out.read_text(encoding="utf-8")), [])
+
+        bad_fragment = self._write(
+            "bad.bean",
+            '2026-01-05 * "早餐"\n  Expenses:饮食:外卖  5.00 CNY\n  unclosed\n',
+        )
+        bad_out = self.root / "bad.json"
+        self.assertEqual(
+            writer.check_source(str(bad_fragment), "bad.bean", str(main_file), str(bad_out)),
+            "ok",
+        )
+        errors = json.loads(bad_out.read_text(encoding="utf-8"))
+        self.assertTrue(any(err["line"] == 3 for err in errors), errors)
+
 
 if __name__ == "__main__":
     unittest.main()

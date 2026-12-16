@@ -6,6 +6,7 @@ import io.github.pintofi.beanbook.app.packages.FetchResult
 import io.github.pintofi.beanbook.app.packages.WheelFetcher
 import java.io.File
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -132,5 +133,30 @@ class WheelFetcherTest {
             "the reason should name native code: ${outcome.exceptionOrNull()?.message}",
             outcome.exceptionOrNull()?.message.orEmpty().contains("native code"),
         )
+    }
+
+    @Test fun aNameNoSourceOffersFailsAnInstallButOnlyLeavesOutOfACheck() {
+        val missing = "zz-beanbook-no-such-package"
+
+        assertTrue(fetcher().resolve(listOf(missing)).isFailure)
+        val checked = fetcher().resolve(listOf(missing), strict = false).getOrThrow()
+
+        assertEquals(listOf(missing), checked.unavailable)
+        assertTrue(checked.wheels.isEmpty())
+    }
+
+    private fun pypiAnswer(yanked: Boolean) = """
+        {"info": {"version": "2.0"}, "urls": [
+          {"filename": "demo-2.0-py3-none-any.whl", "url": "https://files.pythonhosted.org/demo-2.0.whl",
+           "yanked": $yanked, "digests": {"sha256": "ab"}}
+        ]}
+    """.trimIndent()
+
+    @Test fun aWithdrawnReleaseIsNotOfferedButAnOrdinaryOneIs() {
+        val withdrawn = io.github.pintofi.beanbook.app.packages.pypiWheel("demo", pypiAnswer(true)) { false }
+        val ordinary = io.github.pintofi.beanbook.app.packages.pypiWheel("demo", pypiAnswer(false)) { false }
+
+        assertEquals(null, withdrawn)
+        assertEquals("2.0", ordinary?.version)
     }
 }

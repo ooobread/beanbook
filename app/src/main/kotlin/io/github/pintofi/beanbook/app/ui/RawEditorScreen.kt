@@ -4,6 +4,12 @@ import io.github.pintofi.beanbook.app.R
 
 import androidx.compose.ui.res.stringResource
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,17 +33,21 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
@@ -51,6 +61,11 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.res.pluralStringResource
+import io.github.pintofi.beanbook.app.engine.EditorChecks
+import io.github.pintofi.beanbook.core.domain.EditorCompletion
+import io.github.pintofi.beanbook.core.domain.LedgerVocabulary
 import io.github.pintofi.beanbook.core.domain.TextFind
 import io.github.pintofi.beanbook.core.domain.LedgerError
 
@@ -59,6 +74,8 @@ data class EditableFile(
     val relativePath: String,
     val absolutePath: String,
     val sizeBytes: Long,
+    /** False for a file Beancount does not read (a config, a CSV, a script): no ledger checks or colouring. */
+    val ledger: Boolean = true,
 )
 
 /** What the editor is currently doing, so the UI never guesses. */
@@ -71,6 +88,10 @@ sealed interface EditorState {
         val restoredDraft: Boolean,
         val draftIsStale: Boolean,
     ) : EditorState
+
+    /** A file that is not opened for editing, with the reason, so the screen can say what it is. */
+    data class Details(val entry: io.github.pintofi.beanbook.core.data.FolderEntry, val reason: DetailsReason) :
+        EditorState
 }
 
 /**
@@ -89,32 +110,69 @@ sealed interface EditorState {
  */
 @Composable
 fun RawEditorScreen(
-    files: List<EditableFile>,
     state: EditorState,
     errors: List<LedgerError>,
     message: String?,
-    onOpen: (EditableFile) -> Unit,
+    onOpen: (io.github.pintofi.beanbook.core.data.FolderEntry) -> Unit,
     onClose: () -> Unit,
     onTextChanged: (String) -> Unit,
     onSave: () -> Unit,
     onDiscardDraft: () -> Unit,
     modifier: Modifier = Modifier,
     twoPane: Boolean = false,
+    vocabulary: LedgerVocabulary? = null,
+    checks: EditorChecks = EditorChecks(),
+    folder: FolderView? = null,
+    onShowFolder: (String) -> Unit = {},
 ) {
+    // The folder shown is kept across rotation and a restarted process, as a path from the ledger's folder.
+    var path by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(path) { onShowFolder(path) }
+    // Back reads as one step at a time: out of the file, then up a folder, and only then out of the page.
+    androidx.activity.compose.BackHandler(enabled = state != EditorState.Idle || path.isNotEmpty()) {
+        when {
+            state != EditorState.Idle -> onClose()
+            else -> path = path.substringBeforeLast('/', "")
+        }
+    }
+    // A folder that has gone (deleted by a script or the mirror) falls back to the nearest one that is there.
+    val shown = folder?.takeIf { it.path == path }
+    LaunchedEffect(folder, path) {
+        if (folder != null && folder.path == path && folder.gone && path.isNotEmpty()) {
+            path = path.substringBeforeLast('/', "")
+        }
+    }
+    val browser: @Composable (Modifier) -> Unit = { m ->
+        FolderBrowser(
+            folder = shown,
+            onShowFolder = { path = it },
+            onOpen = onOpen,
+            modifier = m,
+            header = {
+                if (errors.isNotEmpty()) ErrorBanner(errors)
+                message?.let { MessageBox(it) }
+            },
+        )
+    }
+    LifecycleResumeEffect(path) {
+        onShowFolder(path)
+        onPauseOrDispose {}
+    }
     if (twoPane) {
         // List and editor side by side. On a wide window the one-at-a-time flow means
         // closing the file you are editing to see which other files exist, which is exactly
         // the comparison someone editing a ledger across several files wants to make.
         Row(modifier) {
-            FileList(files, errors, message, onOpen, Modifier.weight(0.38f))
+            browser(Modifier.weight(0.38f))
             androidx.compose.material3.VerticalDivider()
             Box(Modifier.weight(0.62f)) {
                 when (state) {
                     EditorState.Idle -> Text(
-                        stringResource(R.string.raw_editor_choose_file),
+                        stringResource(R.string.files_choose),
                         modifier = Modifier.padding(24.dp),
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    is EditorState.Details -> FileDetails(state, onClose)
                     is EditorState.Editing -> Editor(
                         state = state,
                         errors = errors,
@@ -123,6 +181,8 @@ fun RawEditorScreen(
                         onTextChanged = onTextChanged,
                         onSave = onSave,
                         onDiscardDraft = onDiscardDraft,
+                        vocabulary = vocabulary,
+                        checks = checks,
                         modifier = Modifier,
                     )
                 }
@@ -132,7 +192,8 @@ fun RawEditorScreen(
     }
 
     when (state) {
-        EditorState.Idle -> FileList(files, errors, message, onOpen, modifier)
+        EditorState.Idle -> browser(modifier)
+        is EditorState.Details -> FileDetails(state, onClose, modifier)
         is EditorState.Editing -> Editor(
             state = state,
             errors = errors,
@@ -141,38 +202,10 @@ fun RawEditorScreen(
             onTextChanged = onTextChanged,
             onSave = onSave,
             onDiscardDraft = onDiscardDraft,
+            vocabulary = vocabulary,
+            checks = checks,
             modifier = modifier,
         )
-    }
-}
-
-@Composable
-private fun FileList(
-    files: List<EditableFile>,
-    errors: List<LedgerError>,
-    message: String?,
-    onOpen: (EditableFile) -> Unit,
-    modifier: Modifier,
-) {
-    LazyColumn(modifier = modifier.fillMaxSize()) {
-        if (errors.isNotEmpty()) item { ErrorBanner(errors) }
-        message?.let { item { Text(it, Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall) } }
-
-        items(files, key = { it.absolutePath }) { file ->
-            val editCd = stringResource(R.string.raw_editor_edit_cd, file.relativePath)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button) { onOpen(file) }
-                    .padding(16.dp)
-                    .semantics { contentDescription = editCd },
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(file.relativePath, style = MaterialTheme.typography.bodyLarge)
-                Text(fileSize(file.sizeBytes), style = MaterialTheme.typography.bodySmall)
-            }
-            HorizontalDivider()
-        }
     }
 }
 
@@ -185,6 +218,8 @@ private fun Editor(
     onTextChanged: (String) -> Unit,
     onSave: () -> Unit,
     onDiscardDraft: () -> Unit,
+    vocabulary: LedgerVocabulary?,
+    checks: EditorChecks,
     modifier: Modifier,
 ) {
     // The draft is written when the editor leaves the screen — including when the process
@@ -207,14 +242,69 @@ private fun Editor(
     var finding by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var matchCase by rememberSaveable { mutableStateOf(false) }
+    var wholeWord by rememberSaveable { mutableStateOf(false) }
+    var regex by rememberSaveable { mutableStateOf(false) }
+    var replacement by rememberSaveable { mutableStateOf("") }
     var current by rememberSaveable { mutableStateOf(-1) }
-    val matches = remember(state.text, query, matchCase, finding) {
-        if (finding) TextFind.find(state.text, query, matchCase) else emptyList()
+    // The text before the last Replace all, for one Undo.
+    var beforeReplaceAll by remember(state.file.absolutePath) { mutableStateOf<String?>(null) }
+    var replacedCount by remember { mutableStateOf(0) }
+    var goingToLine by remember { mutableStateOf(false) }
+    val matches = remember(state.text, query, matchCase, wholeWord, regex, finding) {
+        if (finding) TextFind.findRanges(state.text, query, matchCase, wholeWord, regex) else emptyList()
     }
-    val at = if (current in matches.indices) current else TextFind.firstFrom(matches, value.selection.start)
+    val at = if (current in matches.indices) current else {
+        TextFind.firstFrom(matches.map { it.first }, value.selection.start)
+    }
     fun goTo(i: Int) {
         current = i
-        if (i in matches.indices) field = value.copy(selection = TextRange(matches[i], matches[i] + query.length))
+        if (i in matches.indices) field = value.copy(selection = TextRange(matches[i].first, matches[i].last + 1))
+    }
+    fun apply(text: String, caret: Int) {
+        field = TextFieldValue(text, TextRange(caret))
+        current = -1
+        onTextChanged(text)
+    }
+
+    // Errors to mark: the live syntax check of this text, and what the last load found in this file while the
+    // text is still the one that was loaded (after that their line numbers no longer match).
+    val loadedText = remember(state.file.absolutePath) { state.text }
+    val problems = remember(checks, errors, state.text, state.file) {
+        if (!state.file.ledger) return@remember emptyList<LedgerError>()
+        val fromLoad = if (state.text == loadedText) {
+            errors.filter { it.line != null && it.file == state.file.absolutePath }
+        } else {
+            emptyList()
+        }
+        (checks.problems + fromLoad)
+            .filter { it.line != null }
+            .distinctBy { it.line to it.message }
+            .sortedBy { it.line }
+    }
+    val errorLines = remember(problems) { problems.mapNotNull { it.line }.toSet() }
+    val caretLine = remember(value.text, value.selection.start) {
+        1 + value.text.take(value.selection.start.coerceAtMost(value.text.length)).count { it == '\n' }
+    }
+    var confirmingSave by remember { mutableStateOf(false) }
+    val newErrors = state.file.ledger && checks.lines > checks.atOpen
+    var showErrorScroll by remember { mutableStateOf<(Int) -> Unit>({}) }
+    fun showError() {
+        val first = problems.firstOrNull()?.line ?: return
+        field = value.copy(selection = TextRange(TextFind.offsetOfLine(value.text, first)))
+        showErrorScroll(first)
+    }
+
+    // What the caret is completing, from the line before it. Hidden after a pick until the text changes again.
+    var picked by remember(state.file.absolutePath) { mutableStateOf<String?>(null) }
+    val suggestions = vocabulary.takeIf { state.file.ledger }
+    val completion = remember(value.text, value.selection, suggestions, picked) {
+        if (suggestions == null || !value.selection.collapsed || picked == value.text) {
+            null
+        } else {
+            EditorCompletion.at(value.text, value.selection.start)?.let { context ->
+                EditorCompletion.suggestions(context, suggestions).takeIf { it.isNotEmpty() }?.let { context to it }
+            }
+        }
     }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -238,7 +328,9 @@ private fun Editor(
             Text(
                 state.file.relativePath,
                 style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(top = 14.dp),
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(top = 14.dp),
             )
             Row {
                 val findCd = stringResource(R.string.find_in_file)
@@ -246,53 +338,172 @@ private fun Editor(
                     onClick = { finding = !finding },
                     modifier = Modifier.semantics { contentDescription = findCd },
                 ) { Icon(Icons.Filled.Search, contentDescription = null) }
-                Button(onClick = onSave) { Text(stringResource(R.string.save)) }
+                val lineCd = stringResource(R.string.find_go_to_line)
+                IconButton(
+                    onClick = { goingToLine = true },
+                    modifier = Modifier.semantics { contentDescription = lineCd },
+                ) { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) }
+                Button(onClick = { if (newErrors) confirmingSave = true else onSave() }) {
+                    Text(stringResource(R.string.save), maxLines = 1, softWrap = false)
+                }
             }
         }
 
         if (state.restoredDraft) {
-            Text(
-                text = stringResource(
+            MessageBox(
+                stringResource(
                     if (state.draftIsStale) R.string.raw_editor_restored_conflict else R.string.raw_editor_restored,
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.secondaryContainer)
-                    .padding(12.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                kind = if (state.draftIsStale) NoticeKind.ERROR else NoticeKind.INFO,
             )
-            OutlinedButton(onClick = onDiscardDraft) { Text(stringResource(R.string.discard_restored_changes)) }
+            OutlinedButton(
+                onClick = onDiscardDraft,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            ) { Text(stringResource(R.string.discard_restored_changes)) }
         }
 
         message?.let { StatusLine(it, Modifier.padding(horizontal = 12.dp)) }
 
         if (errors.isNotEmpty()) ErrorBanner(errors)
 
+        // The field does not scroll itself: the column around it does, so the squiggles drawn behind the text (from
+        // the text layout, in the field's own coordinates) stay on their lines while it scrolls.
+        val scroll = rememberScrollState()
+        var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+        val error = MaterialTheme.colorScheme.error
+        val squiggle = with(androidx.compose.ui.platform.LocalDensity.current) { 1.5.dp.toPx() }
+        val scope = rememberCoroutineScope()
+        showErrorScroll = { line ->
+            layout?.let { l ->
+                val index = TextFind.offsetOfLine(value.text, line)
+                scope.launch { scroll.animateScrollTo(l.getLineTop(l.getLineForOffset(index)).toInt()) }
+            }
+        }
         val sourceCd = stringResource(R.string.raw_editor_source_cd, state.file.relativePath)
-        BasicTextField(
-            value = value,
-            onValueChange = {
-                field = it
-                if (it.text != state.text) onTextChanged(it.text)
-            },
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(12.dp)
-                .semantics { contentDescription = sourceCd },
-            textStyle = TextStyle(
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-            ),
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            visualTransformation = beancountHighlighting(
-                matches = if (finding) matches else emptyList(),
-                length = query.length,
-                current = at,
-            ),
-        )
+        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
+            BasicTextField(
+                value = value,
+                onValueChange = {
+                    field = it
+                    if (it.text != state.text) onTextChanged(it.text)
+                },
+                onTextLayout = { layout = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 240.dp)
+                    .padding(12.dp)
+                    .drawBehind {
+                        val l = layout ?: return@drawBehind
+                        if (errorLines.isEmpty() || l.layoutInput.text.length != value.text.length) return@drawBehind
+                        drawSquiggles(l, TextFind.lineRanges(value.text, errorLines), error, squiggle)
+                    }
+                    .semantics { contentDescription = sourceCd },
+                textStyle = TextStyle(
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                visualTransformation = beancountHighlighting(
+                    matches = if (finding) matches else emptyList(),
+                    current = at,
+                    syntax = state.file.ledger,
+                ),
+            )
+        }
+        val here = problems.firstOrNull { it.line == caretLine }
+        // The find bar needs the room: the text stays marked, and the strip returns when it closes.
+        if (finding) Unit else if (here != null) {
+            MessageBox(
+                stringResource(R.string.editor_error_at_line, caretLine, here.message),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                kind = NoticeKind.ERROR,
+            )
+        } else if (problems.isNotEmpty()) {
+            MessageBox(
+                pluralStringResource(R.plurals.editor_error_count, errorLines.size, errorLines.size),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                kind = NoticeKind.ERROR,
+            )
+        }
+        if (confirmingSave) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { confirmingSave = false },
+                title = { Text(stringResource(R.string.editor_save_with_errors_title)) },
+                text = {
+                    Text(
+                        pluralStringResource(
+                            R.plurals.editor_save_with_errors_body, checks.lines, checks.lines,
+                        ),
+                    )
+                },
+                confirmButton = {
+                    Button(onClick = { confirmingSave = false; onSave() }) {
+                        Text(stringResource(R.string.editor_save_anyway))
+                    }
+                },
+                dismissButton = {
+                    OutlinedButton(onClick = { confirmingSave = false; showError() }) {
+                        Text(stringResource(R.string.editor_show_error))
+                    }
+                },
+            )
+        }
+        completion?.let { (context, options) ->
+            CompletionRow(options) { choice ->
+                val insert = EditorCompletion.insertion(context, choice)
+                val text = value.text.substring(0, context.from) + insert + value.text.substring(value.selection.start)
+                field = TextFieldValue(text, TextRange(context.from + insert.length))
+                picked = text
+                onTextChanged(text)
+            }
+        }
+        beforeReplaceAll?.let { before ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                MessageBox(
+                    pluralStringResource(R.plurals.find_replaced, replacedCount, replacedCount),
+                    modifier = Modifier.weight(1f),
+                    kind = NoticeKind.SUCCESS,
+                )
+                OutlinedButton(
+                    onClick = {
+                        beforeReplaceAll = null
+                        apply(before, minOf(value.selection.start, before.length))
+                    },
+                ) {
+                    Text(stringResource(R.string.find_undo))
+                }
+            }
+        }
+        if (goingToLine) {
+            var number by remember { mutableStateOf(caretLine) }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { goingToLine = false },
+                title = { Text(stringResource(R.string.find_go_to_line)) },
+                text = {
+                    NumberField(
+                        value = number,
+                        onValueChange = { number = it },
+                        range = 1..9_999_999,
+                        label = stringResource(R.string.find_line_number),
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            goingToLine = false
+                            field = value.copy(selection = TextRange(TextFind.offsetOfLine(value.text, number)))
+                            showErrorScroll(number)
+                        },
+                    ) { Text(stringResource(R.string.find_go)) }
+                },
+            )
+        }
         if (finding) {
             EditorFindBar(
                 query = query,
@@ -304,11 +515,90 @@ private fun Editor(
                 onPrevious = { goTo(TextFind.previous(matches.size, at)) },
                 onNext = { goTo(TextFind.next(matches.size, at)) },
                 onClose = { finding = false },
+                wholeWord = wholeWord,
+                onWholeWord = { wholeWord = it; current = -1 },
+                regex = regex,
+                onRegex = { regex = it; current = -1 },
+                invalid = !TextFind.isValid(query, regex),
+                replacement = replacement,
+                onReplacement = { replacement = it },
+                onReplace = {
+                    val range = matches.getOrNull(at)
+                    val done = range?.let {
+                        TextFind.replaceOne(state.text, it, query, replacement, matchCase, wholeWord, regex)
+                    }
+                    if (range != null && done != null) {
+                        beforeReplaceAll = null
+                        apply(done, range.first + (done.length - state.text.length + range.last + 1 - range.first))
+                    }
+                },
+                onReplaceAll = {
+                    TextFind.replaceAll(state.text, query, replacement, matchCase, wholeWord, regex)?.let { (done, n) ->
+                        beforeReplaceAll = state.text
+                        replacedCount = n
+                        apply(done, minOf(value.selection.start, done.length))
+                    }
+                },
             )
         }
     }
 }
 
+
+/** A wavy line under each of [ranges] (character ranges of one line each), from the first letter to the line end. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSquiggles(
+    layout: androidx.compose.ui.text.TextLayoutResult,
+    ranges: List<IntRange>,
+    colour: androidx.compose.ui.graphics.Color,
+    width: Float,
+) {
+    val text = layout.layoutInput.text.text
+    for (range in ranges) {
+        val first = range.first + text.substring(range.first, range.last + 1).indexOfFirst { !it.isWhitespace() }
+            .coerceAtLeast(0)
+        val topLine = layout.getLineForOffset(first)
+        val lastLine = layout.getLineForOffset(range.last)
+        for (line in topLine..lastLine) {
+            val from = if (line == topLine) layout.getHorizontalPosition(first, true) else layout.getLineLeft(line)
+            val to = layout.getLineRight(line)
+            val y = layout.getLineBottom(line) - width
+            val step = width * 2f
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(from, y)
+                var x = from
+                var up = true
+                while (x < to) {
+                    x = minOf(x + step, to)
+                    lineTo(x, if (up) y - width else y + width)
+                    up = !up
+                }
+            }
+            drawPath(path, colour, style = androidx.compose.ui.graphics.drawscope.Stroke(width = width))
+        }
+    }
+}
+
+/**
+ * The suggestions for what is being typed, in a row that sits above the keyboard. Not a popup: a popup over the
+ * soft keyboard is where the entry form's suggestions broke, and a row cannot cover the line being typed.
+ */
+@Composable
+private fun CompletionRow(options: List<String>, onPick: (String) -> Unit) {
+    androidx.compose.foundation.lazy.LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(options, key = { it }) { option ->
+            val cd = stringResource(R.string.editor_insert_suggestion, option)
+            androidx.compose.material3.AssistChip(
+                onClick = { onPick(option) },
+                label = { Text(option, maxLines = 1) },
+                modifier = Modifier.semantics { contentDescription = cd },
+            )
+        }
+    }
+}
 
 /**
  * Colours Beancount source in the editor without touching a character of it.
@@ -324,9 +614,10 @@ private fun Editor(
  */
 @Composable
 internal fun beancountHighlighting(
-    matches: List<Int> = emptyList(),
-    length: Int = 0,
+    matches: List<IntRange> = emptyList(),
     current: Int = -1,
+    /** False for a file that is not Beancount: only the find matches are marked. */
+    syntax: Boolean = true,
 ): VisualTransformation {
     val scheme = MaterialTheme.colorScheme
     val palette = mapOf(
@@ -340,10 +631,16 @@ internal fun beancountHighlighting(
         BeancountText.TokenKind.TAG to scheme.tertiary,
     )
 
+    // The colour runs of the text last seen: moving the caret or stepping through find matches asks for the
+    // same text again, and colouring a big ledger is the one expensive part.
+    val cache = remember { arrayOfNulls<Pair<String, List<BeancountText.Token>>>(1) }
+
     return VisualTransformation { text ->
+        val tokens = if (!syntax) emptyList() else cache[0]?.takeIf { it.first == text.text }?.second
+            ?: BeancountText.highlight(text.text).also { cache[0] = text.text to it }
         val annotated = buildAnnotatedString {
             append(text.text)
-            BeancountText.highlight(text.text).forEach { token ->
+            tokens.forEach { token ->
                 // Defensive: a span past the end would throw inside the renderer, where the
                 // stack trace says nothing about the highlighter.
                 if (token.end <= text.text.length) {
@@ -353,10 +650,10 @@ internal fun beancountHighlighting(
                 }
             }
             // Matches over the colours, the current one stronger; only a background, so no offset moves.
-            matches.forEachIndexed { i, start ->
-                if (start + length <= text.text.length) {
+            matches.forEachIndexed { i, range ->
+                if (range.last < text.text.length) {
                     val tint = if (i == current) scheme.tertiaryContainer else scheme.secondaryContainer
-                    addStyle(SpanStyle(background = tint), start, start + length)
+                    addStyle(SpanStyle(background = tint), range.first, range.last + 1)
                 }
             }
         }
@@ -371,7 +668,7 @@ internal fun beancountHighlighting(
  * Units match `ProjectRegistry.describe`, which already says "KB" on the Projects screen;
  * two spellings of a kilobyte in one app is the kind of detail that looks like a bug.
  */
-private fun fileSize(bytes: Long): String = when {
+internal fun fileSize(bytes: Long): String = when {
     bytes < 1_000 -> "$bytes B"
     bytes < 1_000_000 -> "${bytes / 1_000} KB"
     else -> "%.1f MB".format(bytes / 1_000_000.0)

@@ -103,9 +103,9 @@ fun OnboardingFlow(
     val update = setup::update
     when (draft.step) {
         SetupStep.WELCOME -> {
-            // Which page of the welcome is showing: 0 the welcome, 1 Beancount, 2 Fava. Kept across rotation and
-            // a killed process by saved state and never written to the setup draft, so reading a page is not
-            // taken for a setup in progress.
+            // Which page of the welcome is showing: 0 the welcome, then the three introduction pages. Kept across
+            // rotation and a killed process by saved state and never written to the setup draft, so reading a
+            // page is not taken for a setup in progress.
             var intro by rememberSaveable { mutableIntStateOf(0) }
             val toWays = { setup.go(SetupStep.WAYS_IN) }
             when (intro) {
@@ -115,20 +115,20 @@ fun OnboardingFlow(
                     onAlreadyKeepOne = toWays,
                     modifier = modifier,
                 )
-                1 -> IntroductionPage(
-                    IntroPage.BEANCOUNT,
+                1, 2 -> IntroductionPage(
+                    IntroPage.entries[intro - 1],
                     stringResource(R.string.onboarding_next),
-                    onPrimary = { intro = 2 },
-                    onBack = { intro = 0 },
+                    onPrimary = { intro += 1 },
+                    onBack = { intro -= 1 },
                     modifier = modifier,
                     skipLabel = stringResource(R.string.onboarding_skip_to_setup),
                     onSkip = toWays,
                 )
                 else -> IntroductionPage(
-                    IntroPage.FAVA,
+                    IntroPage.FIRST_LEDGER,
                     stringResource(R.string.onboarding_set_up_ledger),
                     onPrimary = toWays,
-                    onBack = { intro = 1 },
+                    onBack = { intro = 2 },
                     modifier = modifier,
                     skipLabel = stringResource(R.string.onboarding_skip_to_setup),
                     onSkip = toWays,
@@ -258,8 +258,8 @@ private fun WelcomePage(
             WhatThisIs()
             if (!resumable) {
                 WelcomeRow(
-                    stringResource(R.string.onboarding_welcome_new_title),
-                    stringResource(R.string.onboarding_welcome_new_detail),
+                    stringResource(R.string.welcome_new_title),
+                    stringResource(R.string.welcome_new_detail),
                     stringResource(R.string.onboarding_welcome_new_cd),
                     onContinue,
                 )
@@ -278,11 +278,6 @@ private fun WelcomePage(
                     onAlreadyKeepOne,
                 )
             }
-            Text(
-                stringResource(R.string.privacy_line),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 56.dp))
         }
     }

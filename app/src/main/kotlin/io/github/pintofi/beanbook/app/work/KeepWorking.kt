@@ -61,6 +61,9 @@ object KeepWorking {
         if (idle) service.stopSelf()
     }
 
+    /** Whether an install or a save is being kept alive right now. */
+    fun busy(): Boolean = synchronized(lock) { running.isNotEmpty() }
+
     internal fun onServiceDestroyed() {
         synchronized(lock) { serviceStarted = false }
     }
@@ -142,10 +145,10 @@ object KeepWorking {
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL,
-                    context.getString(R.string.work_channel_name),
+                    context.getString(R.string.keep_working_channel),
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
-                    description = context.getString(R.string.work_channel_desc)
+                    description = context.getString(R.string.keep_working_channel_description)
                     setShowBadge(false)
                 },
             )

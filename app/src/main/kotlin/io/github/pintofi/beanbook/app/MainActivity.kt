@@ -60,9 +60,7 @@ class MainActivity : ComponentActivity() {
         // wrote something on the phone or tapped Mirror now. Coming back to the app is the
         // moment those edits are most likely to be waiting.
         val app = application as BeancountApplication
-        if (app.mirror.enabled) {
-            app.projectsState.activeId.value?.let { app.mirror.syncAfterCommit(it) }
-        }
+        app.projectsState.activeId.value?.let { app.mirror.syncWhenIdle(it) }
         if (app.githubSync.syncOnResumeEnabled) {
             app.projectsState.activeId.value?.let { app.githubSync.syncOnResume(it) }
         }
@@ -249,8 +247,9 @@ class MainActivity : ComponentActivity() {
                 it,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
             )
-            // Before any ledger exists this is the setup choosing where the new ledger's copy goes.
-            if (app.projectsState.activeId.value == null) {
+            // While a new ledger is being set up, even beside an open one, this is the setup choosing where
+            // the new ledger's copy goes; the open ledger keeps its own folder.
+            if (app.projectsState.activeId.value == null || app.projectsState.onboarding.value) {
                 app.newLedgerSetup.update { d -> d.copy(mirrorFolder = it.toString()) }
                 return@registerForActivityResult
             }
@@ -507,6 +506,7 @@ class MainActivity : ComponentActivity() {
                     val projectMessage by app.projectsState.message.collectAsStateWithLifecycle()
                     val editorState by app.editorController.state.collectAsStateWithLifecycle()
                     val editorMessage by app.editorController.message.collectAsStateWithLifecycle()
+                    val editorChecks by app.editorController.checks.collectAsStateWithLifecycle()
                     val templates by app.templatesState.templates.collectAsStateWithLifecycle()
                     val shareRules by app.shareRulesState.rules.collectAsStateWithLifecycle()
                     val documentPages by app.documentCapture.pages.collectAsStateWithLifecycle()
@@ -696,7 +696,7 @@ class MainActivity : ComponentActivity() {
                         projects = projects,
                         activeProjectId = activeId,
                         projectsUi = projectsUi(app, projectMessage, trashedProjects),
-                        editor = editorUi(app, activeId!!, editorState, editorMessage, ledger),
+                        editor = editorUi(app, activeId!!, editorState, editorMessage, ledger, editorChecks),
                         refreshing = ledgerLoading,
                         onRefresh = {
                             app.ledgerState.reload()

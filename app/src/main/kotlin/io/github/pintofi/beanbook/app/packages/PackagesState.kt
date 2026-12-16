@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.pintofi.beanbook.app.plugins.CodeChanges
+import io.github.pintofi.beanbook.app.plugins.UpdateOutcome
 import io.github.pintofi.beanbook.app.plugins.probeFailure
 import io.github.pintofi.beanbook.core.domain.PluginPolicy
 import java.io.File
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import io.github.pintofi.beanbook.app.diagnostics.Diagnostics
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -70,6 +72,9 @@ class PackagesState(
     private val restartEngine: suspend () -> Unit = {},
     /** Imports [modules] from [dir] as a fresh copy in the engine, and returns its answer as text. */
     private val probe: suspend (dir: File, modules: List<String>) -> String? = { _, _ -> null },
+    /** Runs the engine restart and import check with no save in progress; a save waits for it, and it for a save. */
+    private val withoutSaves: suspend (suspend () -> Pair<String, UpdateOutcome>) -> Pair<String, UpdateOutcome> =
+        { it() },
 ) {
     init {
         OnDemandPackages.recoverOnce(root)?.let { Diagnostics.i(TAG, it) }
@@ -89,12 +94,17 @@ class PackagesState(
     )
     val lastChecked: StateFlow<Long?> = _lastChecked.asStateFlow()
 
+    private val _kept = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    /** The earlier version kept of each package that was updated, by package name. */
+    val kept: StateFlow<Map<String, String>> = _kept.asStateFlow()
+
     private val _canGoBack = MutableStateFlow(swap.hasPrevious())
     val canGoBack: StateFlow<Boolean> = _canGoBack.asStateFlow()
 
     /**
      * Asks PyPI and Chaquopy's index whether the packages that were fetched have newer versions.
-     * Only on a tap; the answer is kept until the next check.
+     * On a tap, or at the interval the person chose; the answer is kept until the next check.
      */
     fun checkForUpdates() {
         if (!policy.allowsPackageDownload || _checking.value || _status.value !is PackagesStatus.Idle) return
@@ -152,7 +162,7 @@ class PackagesState(
         val found = selectUpdates(_updates.value, only)
         if (found.isEmpty() || _status.value !is PackagesStatus.Idle) return
         if (!CodeChanges.tryStart()) {
-            _message.value = CodeChanges.busy(context)
+            _message.value = context.getString(R.string.update_busy)
             return
         }
         _status.value = PackagesStatus.Fetching(context.getString(R.string.packages_updates_label))
@@ -165,7 +175,7 @@ class PackagesState(
                     onUnprotected = {
                         _message.value = io.github.pintofi.beanbook.app.work.KeepWorking.keepOpen(context)
                     },
-                ) { applyAndProve(found) }
+                ) { applyAndProve(found).first }
                 _message.value = message
                 refresh()
             } finally {
@@ -175,34 +185,130 @@ class PackagesState(
         }
     }
 
-    private suspend fun applyAndProve(found: List<PackageUpdate>): String {
+    /** What to tell the person, and how it ended. */
+    private suspend fun applyAndProve(found: List<PackageUpdate>): Pair<String, UpdateOutcome> {
         val fetcher = fetcher()
         val applied = withContext(Dispatchers.IO) { fetcher.applyUpdates(found) }
         when (applied) {
-            is FetchResult.Refused -> return localizePackageReason(context, applied.reason)
+            is FetchResult.Refused ->
+                return localizePackageReason(context, applied.reason) to UpdateOutcome.Failed(applied.reason)
             is FetchResult.Failed -> return context.getString(
                 R.string.packages_update_failed_unchanged,
                 localizePackageReason(context, applied.reason),
-            )
+            ) to UpdateOutcome.Failed(applied.reason)
             is FetchResult.Installed -> Unit
         }
-        val modules = withContext(Dispatchers.IO) { fetcher.importNames(found.map { it.wheel }) }
+        // The new packages are switched to: from here it ends kept or rolled back, even if the caller is cancelled.
+        return withContext(NonCancellable) {
+            proveOrRollBack(
+                fetcher, found.map { it.name },
+                kept = context.resources.getQuantityString(R.plurals.packages_updated_count, found.size, found.size),
+                notKept = {
+                    context.getString(R.string.packages_update_trial_failed, localizeProbeReason(context, it))
+                },
+            ).also { if (it.second is UpdateOutcome.Kept) _updates.value = emptyList() }
+        }
+    }
+
+    /**
+     * Tries the packages in [names] (and those that need them) in a fresh engine process. Kept, the switch is
+     * proved and the folder the earlier packages sat in is freed, because each package now has its own earlier
+     * version inside the folder; not kept, the earlier packages are back.
+     */
+    private suspend fun proveOrRollBack(
+        fetcher: WheelFetcher,
+        names: List<String>,
+        kept: String,
+        notKept: (String) -> String,
+    ): Pair<String, UpdateOutcome> = withoutSaves {
+        val modules = withContext(Dispatchers.IO) { fetcher.importNamesOf(names) }
         restartEngine()
         val reason = if (modules.isEmpty()) null else probeFailure(probe(root, modules))
-        return if (reason == null) {
-            withContext(Dispatchers.IO) { swap.proven() }
-            _updates.value = emptyList()
-            _canGoBack.value = true
+        if (reason == null) {
+            withContext(Dispatchers.IO) {
+                swap.proven()
+                swap.discardPrevious()
+            }
+            _canGoBack.value = swap.hasPrevious()
             onEngineStale()
-            Diagnostics.i(TAG, "package update kept: ${found.size}")
-            context.resources.getQuantityString(R.plurals.packages_updated_count, found.size, found.size)
+            Diagnostics.i(TAG, "package change kept: ${names.size}")
+            kept to UpdateOutcome.Kept("packages")
         } else {
             withContext(Dispatchers.IO) { swap.rollback() }
             restartEngine()
             _canGoBack.value = swap.hasPrevious()
             onEngineStale()
-            Diagnostics.w(TAG, "package update did not import, rolled back: $reason")
-            context.getString(R.string.packages_update_trial_failed, localizeProbeReason(context, reason))
+            Diagnostics.w(TAG, "package change did not import, rolled back: $reason")
+            notKept(reason) to UpdateOutcome.NotKept(reason)
+        }
+    }
+
+    /**
+     * Puts back the version [name] had before its last update, and nothing else. Downloads nothing; the change
+     * is tried like an update, and refused when a package that is there needs the newer one.
+     */
+    fun goBackOne(name: String) {
+        if (_status.value !is PackagesStatus.Idle || name !in _kept.value) return
+        if (!CodeChanges.tryStart()) {
+            _message.value = context.getString(R.string.update_busy)
+            return
+        }
+        val earlier = _kept.value.getValue(name)
+        _status.value = PackagesStatus.Working("Going back to $name $earlier…")
+        scope.launch {
+            try {
+                _message.value = io.github.pintofi.beanbook.app.work.KeepWorking.around(
+                    context,
+                    "Going back to $name $earlier",
+                    page = io.github.pintofi.beanbook.app.OpenPage.PLUGINS,
+                    onUnprotected = {
+                        _message.value = io.github.pintofi.beanbook.app.work.KeepWorking.keepOpen(context)
+                    },
+                ) { goBackAndProve(name, earlier) }
+                refresh()
+            } finally {
+                _status.value = PackagesStatus.Idle
+                CodeChanges.finish()
+            }
+        }
+    }
+
+    private suspend fun goBackAndProve(name: String, earlier: String): String {
+        val fetcher = fetcher()
+        when (val done = withContext(Dispatchers.IO) { fetcher.goBack(name) }) {
+            is FetchResult.Refused -> return done.reason
+            is FetchResult.Failed -> return "Could not go back to $name $earlier: ${done.reason}"
+            is FetchResult.Installed -> Unit
+        }
+        return withContext(NonCancellable) {
+            proveOrRollBack(
+                fetcher, listOf(name),
+                kept = "Went back to $name $earlier.",
+                notKept = { "$name $earlier did not load ($it), so the newer version is back in use." },
+            ).first
+        }
+    }
+
+    /**
+     * Installs the packages the last check found, for the scheduled run: says nothing on screen, does not ask
+     * for the "keep working" service (Android refuses it to a background start), and refuses rather than waits
+     * when another change holds the turn. A set that does not import is rolled back, as for a tap.
+     */
+    suspend fun updateNow(): UpdateOutcome {
+        val found = _updates.value
+        if (found.isEmpty()) return UpdateOutcome.Skipped("no update found")
+        if (!policy.allowsPackageDownload) return UpdateOutcome.Skipped("cannot install here")
+        if (_status.value !is PackagesStatus.Idle || !CodeChanges.tryStart()) {
+            return UpdateOutcome.Skipped("another install is running")
+        }
+        _status.value = PackagesStatus.Fetching("updates")
+        try {
+            val (_, outcome) = applyAndProve(found)
+            refresh()
+            return outcome
+        } finally {
+            _status.value = PackagesStatus.Idle
+            CodeChanges.finish()
         }
     }
 
@@ -210,7 +316,7 @@ class PackagesState(
     fun goBack() {
         if (_status.value !is PackagesStatus.Idle) return
         if (!CodeChanges.tryStart()) {
-            _message.value = CodeChanges.busy(context)
+            _message.value = context.getString(R.string.update_busy)
             return
         }
         scope.launch {
@@ -252,6 +358,7 @@ class PackagesState(
     fun refresh() {
         scope.launch {
             _installed.value = withContext(Dispatchers.IO) { fetcher().installed().sorted() }
+            _kept.value = withContext(Dispatchers.IO) { fetcher().keptVersions() }
         }
     }
 
@@ -307,7 +414,7 @@ class PackagesState(
         val pending = _status.value as? PackagesStatus.Confirming ?: return
         if (!CodeChanges.tryStart()) {
             _status.value = PackagesStatus.Idle
-            _message.value = CodeChanges.busy(context)
+            _message.value = context.getString(R.string.update_busy)
             return
         }
         _status.value = PackagesStatus.Fetching(pending.request)
@@ -361,7 +468,7 @@ class PackagesState(
     fun removeAll() {
         if (_status.value !is PackagesStatus.Idle) return
         if (!CodeChanges.tryStart()) {
-            _message.value = CodeChanges.busy(context)
+            _message.value = context.getString(R.string.update_busy)
             return
         }
         scope.launch {
@@ -396,12 +503,14 @@ class PackagesState(
         checking: Boolean = false,
         canGoBack: Boolean = false,
         lastChecked: Long? = null,
+        kept: Map<String, String> = emptyMap(),
     ) = PackagesUi(
         installed, status, message, ::request, ::confirm, ::cancel, ::removeAll,
         updates = updates, checking = checking, canCheck = policy.allowsPackageDownload,
         canGoBack = canGoBack, lastChecked = lastChecked, onCheck = ::checkForUpdates,
         onUpdate = { updatePackages() }, onUpdateOne = { updatePackages(it) },
         onDismissUpdates = ::dismissUpdates, onGoBack = ::goBack,
+        kept = kept, onGoBackOne = ::goBackOne,
     )
 
     fun clearMessage() {
@@ -423,5 +532,6 @@ fun PackagesState.collectUi(): PackagesUi {
     val checkingNow by checking.collectAsStateWithLifecycle()
     val canGoBackNow by canGoBack.collectAsStateWithLifecycle()
     val lastCheckedNow by lastChecked.collectAsStateWithLifecycle()
-    return ui(installedNow, statusNow, messageNow, updatesNow, checkingNow, canGoBackNow, lastCheckedNow)
+    val keptNow by kept.collectAsStateWithLifecycle()
+    return ui(installedNow, statusNow, messageNow, updatesNow, checkingNow, canGoBackNow, lastCheckedNow, keptNow)
 }

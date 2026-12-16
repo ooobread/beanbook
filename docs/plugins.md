@@ -40,9 +40,30 @@ last checked. Updating works the same way as replacing: your current copy is kep
 
 **Check for updates by itself** is off until you pick Daily, Weekly or Monthly. Android decides the exact time, so
 the interval is a floor, and only with a network and a battery that is not low. It asks the same hosts as the
-button, installs nothing, and posts one notice, without names, that opens this page when something is newer. If
-notifications are off, a newer version shows only here. The setting stays on this phone and is not in a backup.
-The Play edition has no such setting.
+button, and posts one notice, without names, that opens this page when something is newer. If notifications are
+off, a newer version shows only here. The setting stays on this phone and is not in a backup. The Play edition
+has no such setting.
+
+**Install plugin updates by themselves** and **Install package updates by themselves** are two more switches, both
+off, and they appear only once a check interval is chosen. Each asks you to confirm, because new code then runs
+without you seeing it first. An update installs only when all of this holds:
+
+- the phone is on an unmetered network, the battery and storage are not low, and Beanbook is not open;
+- no install, save, script or Share on Wi-Fi is running;
+- the update comes from the same project or repository as the install, from the host that published its digest
+  (PyPI), and the digest matches;
+- it adds no package the installed version did not already need, and for packages every one in the set is a
+  newer version of a package you fetched, never a new one.
+
+Anything else is only announced, and you install it from this page. Plugins from GitHub and Chaquopy's
+Android builds publish no digest, so they are never installed by themselves. Plugins added from a file are not
+updated by themselves either. An update that does not load is undone, one notice says so, and that version is
+not tried by itself again. The earlier version is kept, as for a tap. While it installs, the same "keep working" notice as for a tapped install is shown, so
+Android does not end the app half way. Android only lets a background job show it for some apps, such as those
+excluded from battery optimisation, so the setup's last step and the confirmation for either switch offer to
+ask for that. Where it refuses, the install carries on without it, and if Android ends the
+app anyway, the earlier version is put back at the next start. Plugins and packages are decided separately: one
+can be on while the other is off.
 
 If Beanbook does not know where a plugin came from, use **Set where it comes from** to name its project on
 [PyPI](https://docs.pypi.org/) (or **Forget source** to clear it). A plugin added from a file has no source
@@ -57,8 +78,10 @@ packages are other people's code and run with the app's permissions, like a plug
 
 Fetched packages appear under **Fetched and available to plugins**. **Remove fetched packages** deletes
 them all; plugins that need them stop working until you fetch them again. **Check for package updates** works
-like the plugin check. **Update packages** keeps your current versions, and if the new ones do not load, the
-earlier ones come back by themselves.
+like the plugin check. **Update packages**, or **Update** on one package, keeps the version you had, and if the
+new ones do not load, the earlier ones come back by themselves. Under an updated package, **Go back to**
+the earlier version puts back that package alone. It is refused, and says why, if a package that is there
+needs the newer one.
 
 The Play edition installs no extra packages. A plugin that needs one names the missing module and stops.
 
@@ -66,8 +89,8 @@ The Play edition installs no extra packages. A plugin that needs one names the m
 
 - **A plugin stops the ledger from loading.** Turn on **Safe mode** in **More, Plugins**. The ledger then
   loads with no plugins, and nothing is deleted. Turn safe mode off after you remove or fix the plugin.
-- **An update does not load.** Use **Go back to the earlier copy** (a plugin) or **Go back to the earlier
-  packages**.
+- **An update does not load.** Use **Go back to the earlier copy** (a plugin) or **Go back to** the
+  earlier version under the package.
 - **Scripts.** A script has a time limit and can be cancelled. See [scripts](scripts.md).
 
 If a plugin or an extension you rely on is not listed, a report of what you tried helps: see

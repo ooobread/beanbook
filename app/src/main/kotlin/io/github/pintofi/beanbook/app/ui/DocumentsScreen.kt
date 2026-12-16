@@ -244,7 +244,10 @@ fun DocumentsScreen(
         }
         attachedFiles.forEachIndexed { index, name ->
             val removeFileCd = stringResource(R.string.quick_add_remove_attached_cd, name)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     name,
                     style = MaterialTheme.typography.bodyMedium,
@@ -256,7 +259,7 @@ fun DocumentsScreen(
                     val tidy = stringResource(R.string.tidy_file_description, name)
                     OutlinedButton(
                         onClick = { capture.onTidyFile(index) { openLastPage = true } },
-                        modifier = Modifier.padding(end = 4.dp).semantics { contentDescription = tidy },
+                        modifier = Modifier.semantics { contentDescription = tidy },
                     ) { Text(stringResource(R.string.tidy_as_a_scan)) }
                 }
                 OutlinedButton(

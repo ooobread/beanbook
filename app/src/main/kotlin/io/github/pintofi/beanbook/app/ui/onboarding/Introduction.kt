@@ -50,8 +50,8 @@ import io.github.pintofi.beanbook.app.ui.RuledColumn
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
 
-/** The two pages that say what Beancount and Fava are, before (or apart from) setting a ledger up. */
-internal enum class IntroPage { BEANCOUNT, FAVA }
+/** The three pages on double-entry and plain-text accounting, before (or apart from) setting a ledger up. */
+internal enum class IntroPage { DOUBLE_ENTRY, PLAIN_TEXT, FIRST_LEDGER }
 
 /**
  * One page of the introduction. It sits between the welcome page and the ways to add a ledger, and can be
@@ -110,35 +110,27 @@ internal fun IntroductionPage(
                 }
             }
             when (page) {
-                IntroPage.BEANCOUNT -> BeancountContent()
-                IntroPage.FAVA -> FavaContent()
+                IntroPage.DOUBLE_ENTRY -> DoubleEntryContent()
+                IntroPage.PLAIN_TEXT -> PlainTextContent()
+                IntroPage.FIRST_LEDGER -> FirstLedgerContent()
             }
             Spacer(Modifier.padding(bottom = 56.dp))
         }
     }
 }
 
-/** The two pages on their own, for About: Next from the first, Done from the second, Back leaves. */
+/** The pages on their own, for About: Next to the end, Done on the last, Back one page or out. */
 @Composable
 internal fun IntroductionView(onClose: () -> Unit, modifier: Modifier = Modifier) {
     var page by rememberSaveable { mutableIntStateOf(0) }
-    if (page == 0) {
-        IntroductionPage(
-            IntroPage.BEANCOUNT,
-            stringResource(R.string.onboarding_next),
-            onPrimary = { page = 1 },
-            onBack = onClose,
-            modifier = modifier,
-        )
-    } else {
-        IntroductionPage(
-            IntroPage.FAVA,
-            stringResource(R.string.done),
-            onPrimary = onClose,
-            onBack = { page = 0 },
-            modifier = modifier,
-        )
-    }
+    val pages = IntroPage.entries
+    IntroductionPage(
+        pages[page],
+        stringResource(if (page == pages.lastIndex) R.string.done else R.string.onboarding_next),
+        onPrimary = { if (page == pages.lastIndex) onClose() else page++ },
+        onBack = { if (page == 0) onClose() else page-- },
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -151,89 +143,129 @@ private fun PageHeading(title: String, lead: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BeancountContent() {
+private fun DoubleEntryContent() {
     PageHeading(
-        title = stringResource(R.string.beancount),
-        lead = stringResource(R.string.onboarding_intro_beancount_lead),
+        title = stringResource(R.string.intro_double_entry_title),
+        lead = stringResource(R.string.intro_double_entry_lead),
     )
     WelcomeExample()
     RuledColumn {
         Highlight(
-            stringResource(R.string.onboarding_intro_balance_title),
-            stringResource(R.string.onboarding_intro_balance_body),
+            stringResource(R.string.intro_adds_to_zero),
+            stringResource(R.string.intro_adds_to_zero_detail),
         )
         LedgerHairline()
         Highlight(
-            stringResource(R.string.onboarding_intro_five_title),
-            stringResource(R.string.onboarding_intro_five_body),
+            stringResource(R.string.intro_beyond_tracking),
+            stringResource(R.string.intro_beyond_tracking_detail),
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Measure.gap),
+        LedgerHairline()
+        Highlight(
+            stringResource(R.string.intro_five_kinds),
+            stringResource(R.string.intro_five_kinds_detail),
+        )
+        Column(
             verticalArrangement = Arrangement.spacedBy(Measure.gap),
             modifier = Modifier.padding(bottom = Measure.gap),
         ) {
-            listOf("Assets", "Liabilities", "Equity", "Income", "Expenses").forEach { name ->
-                Text(
-                    name,
-                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
-                    modifier = Modifier
-                        .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                )
+            listOf(
+                "Assets" to R.string.intro_kind_assets,
+                "Liabilities" to R.string.intro_kind_liabilities,
+                "Equity" to R.string.intro_kind_equity,
+                "Income" to R.string.intro_kind_income,
+                "Expenses" to R.string.intro_kind_expenses,
+            ).forEach { (name, meaning) ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        name,
+                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
+                        modifier = Modifier
+                            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                    Text(
+                        stringResource(meaning),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
-        LedgerHairline()
-        Highlight(
-            stringResource(R.string.onboarding_intro_files_title),
-            stringResource(R.string.onboarding_intro_files_body),
-        )
-        LedgerHairline()
-        Highlight(
-            stringResource(R.string.onboarding_intro_yours_title),
-            stringResource(R.string.onboarding_intro_yours_body),
-        )
-        LedgerHairline()
-        Highlight(
-            stringResource(R.string.onboarding_intro_checks_title),
-            stringResource(R.string.onboarding_intro_checks_body),
-        )
     }
-    ReadMore(stringResource(R.string.read_more_about_beancount), BEANCOUNT_URL)
+    ReadMore(stringResource(R.string.intro_read_double_entry), DOUBLE_ENTRY_URL)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FavaContent() {
+private fun PlainTextContent() {
     PageHeading(
-        title = stringResource(R.string.fava),
-        lead = stringResource(R.string.onboarding_intro_fava_lead),
+        title = stringResource(R.string.intro_plain_text_title),
+        lead = stringResource(R.string.intro_plain_text_lead),
     )
     IncomeStatementSketch()
     RuledColumn {
         Highlight(
-            stringResource(R.string.onboarding_intro_reports_title),
-            stringResource(R.string.onboarding_intro_reports_body),
+            stringResource(R.string.intro_beancount_and_fava),
+            stringResource(R.string.intro_beancount_and_fava_detail),
         )
         LedgerHairline()
         Highlight(
-            stringResource(R.string.onboarding_intro_everyday_title),
-            stringResource(R.string.onboarding_intro_everyday_body),
+            stringResource(R.string.intro_why_plain_text),
+            stringResource(R.string.intro_why_plain_text_detail),
         )
         LedgerHairline()
         Highlight(
-            stringResource(R.string.onboarding_intro_server_title),
-            stringResource(R.string.onboarding_intro_server_body),
+            stringResource(R.string.intro_checked),
+            stringResource(R.string.intro_checked_detail),
         )
         LedgerHairline()
         Highlight(
-            stringResource(R.string.onboarding_intro_query_title),
-            stringResource(R.string.onboarding_intro_query_body),
+            stringResource(R.string.intro_python),
+            stringResource(R.string.intro_python_detail),
         )
     }
-    ReadMore(stringResource(R.string.read_more_about_fava), FAVA_URL)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(Measure.gap),
+        verticalArrangement = Arrangement.spacedBy(Measure.gap),
+    ) {
+        ReadMore(stringResource(R.string.read_more_about_beancount), BEANCOUNT_URL)
+        ReadMore(stringResource(R.string.read_more_about_fava), FAVA_URL)
+        ReadMore(stringResource(R.string.intro_read_plain_text), PLAIN_TEXT_URL)
+    }
 }
 
-private const val BEANCOUNT_URL = "https://beancount.github.io/docs/the_double_entry_counting_method/"
+@Composable
+private fun FirstLedgerContent() {
+    PageHeading(
+        title = stringResource(R.string.intro_first_ledger_title),
+        lead = stringResource(R.string.intro_first_ledger_lead),
+    )
+    RuledColumn {
+        Highlight(
+            stringResource(R.string.intro_few_files),
+            stringResource(R.string.intro_few_files_detail),
+        )
+        LedgerHairline()
+        Highlight(
+            stringResource(R.string.intro_everyday_screens),
+            stringResource(R.string.intro_everyday_screens_detail),
+        )
+        LedgerHairline()
+        Highlight(
+            stringResource(R.string.intro_own_server),
+            stringResource(R.string.intro_own_server_detail),
+        )
+        LedgerHairline()
+        Highlight(
+            stringResource(R.string.intro_where_files),
+            stringResource(R.string.intro_where_files_detail),
+        )
+    }
+}
+
+private const val DOUBLE_ENTRY_URL = "https://beancount.github.io/docs/the_double_entry_counting_method/"
+private const val BEANCOUNT_URL = "https://beancount.github.io/docs/"
 private const val FAVA_URL = "https://beancount.github.io/fava/"
+private const val PLAIN_TEXT_URL = "https://plaintextaccounting.org/"
 
 /** A link to the project's own pages. It opens the browser when tapped and fetches nothing before that. */
 @Composable

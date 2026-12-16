@@ -109,12 +109,11 @@ before that.
 ## 5. Raw editor
 
 Syntax highlighting, search, account/payee completion, formatting (aligned amounts,
-opt-in), inline error markers with line/column from Beancount itself, large-file
+opt-in), wavy red underlines under lines Beancount cannot read (Beancount reports lines, not columns, so the whole line is marked, as in Fava), large-file
 handling, and drafts persisted on `onStop`.
 
 Save is refused when the on-disk hash changed since open, with a diff-based conflict UI.
-Save is also refused when the result does not parse; the error appears at the exact
-location, and the buffer is kept. A guided change (the entry form, editing or deleting an entry, a directive from
+Save asks first when the edit adds lines Beancount cannot read: **Save anyway** keeps the text and the errors stay marked, **Show the error** goes to the first one. A file that already had errors saves without asking. A guided change (the entry form, editing or deleting an entry, a directive from
 the Add form, opening an account or changing its details, refiling a document) that would add errors to the ledger raises a dialog that says how many, lists the first few
 as the ledger reports them, and says nothing has been saved: **Don't save** (the first button, and what
 Back does) leaves the ledger as it was and the form as typed; **Save anyway** makes the change with the
@@ -179,19 +178,23 @@ Behaviour rules:
 
 ## 9. Onboarding
 
-No account, no network. The first run is a welcome page, two introduction pages, a page of ways in, and three steps.
+No account, no network. The first run is a welcome page, three introduction pages, a page of ways in, and three steps.
 
-**Welcome.** What the app is, in four plain facts and one line about privacy: everything runs on
-your device, nothing is uploaded or tracked, files stay plain text and exportable at any time.
-A setup left half done offers to pick up where it was. **I already keep a Beancount ledger** goes
-straight to the ways in.
+**Welcome.** What the app runs and what it is for: a line on Beancount and Fava running on the device, then
+six plain facts, each one something the app does: the ledger at a glance, working on it with the entry
+form, plain text files, attached documents, Fava's dashboard and plugins, and no third-party servers. That
+the app runs Beancount and Fava is said here once and then taken as read. A setup left half done offers to
+pick up where it was. **I already keep a Beancount ledger** goes straight to the ways in, and **Introduction to
+plain-text accounting** opens the introduction.
 
-**Introduction.** Two plain pages after the welcome, one on Beancount (a ledger is text, an entry adds
-up to zero, five kinds of account, the files are yours) and one on Fava (what Reports shows, which
-screens are Beanbook's own, a server of your own). Each has **Skip to setup**, and Back steps one page
-back. The page being read is kept across rotation and a killed process but is not part of the setup
-draft, so reading it never counts as a setup in progress. The same two pages open from About, under
-**Beancount and Fava**.
+**Introduction.** Three plain pages after the welcome: double-entry accounting (an entry adds up to zero,
+what it gives over simple tracking, five kinds of account, and a link to learn more), plain-text
+double-entry accounting (what Beancount and Fava are, why plain text and Python tooling are versatile,
+links to plaintextaccounting.org and the project documentation), and your first ledger (the files, the
+everyday screens against Reports, a server of your own, and where the files live). Each has **Skip to
+setup**, and Back steps one page back. The page being read is kept across rotation and a killed process
+but is not part of the setup draft, so reading it never counts as a setup in progress. The same three
+pages open from About, under **Beancount and Fava**.
 
 **Ways in.** Name the ledger and either **Set it up** (the three steps) or **Create with
 defaults** (the device's currency, a short list of everyday accounts, the usual checks).
@@ -215,7 +218,7 @@ when it is not valid.
 
 **Step 3, get set.** Optional opening balances (written as a `pad` and a `balance` on the day
 before the books begin, so the figure is checked and can be corrected by editing one line),
-appearance, the notification permission, and a folder for a mirror copy.
+appearance, the notification permission, in the Expert edition the battery permission for background installs, and a folder for a mirror copy.
 
 **Finish.** The ledger is written into a staging folder, read by Beancount, and only then put in
 place; a failure leaves nothing behind and offers to try again or create with defaults. Success

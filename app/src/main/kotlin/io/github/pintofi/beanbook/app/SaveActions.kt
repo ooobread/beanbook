@@ -127,10 +127,7 @@ internal fun MainActivity.saveText(
                 }
                 val count = kept.warnings.size
                 onResult(resources.getQuantityString(R.plurals.saved_with_errors_review, count, count))
-                app.workScope.launch {
-                    if (reload) app.ledgerState.load(ledgerPath)
-                    app.mirror.syncAfterCommit(projectId)
-                }
+                app.workScope.launch { if (reload) app.ledgerState.load(ledgerPath) }
             }
         }
         onResult(
@@ -152,10 +149,8 @@ internal fun MainActivity.saveText(
                     getString(R.string.not_saved_reason, result.reason)
             },
         )
-        // Re-read so the journal and balances show the new entry, then mirror: a pass
-        // only ever runs after a commit has landed (docs/storage-and-backup.md 6).
+        // Re-read so the journal and balances show the new entry. The mirror follows the commit by itself.
         if (reload) app.ledgerState.load(ledgerPath)
-        app.mirror.syncAfterCommit(projectId)
     }
 }
 

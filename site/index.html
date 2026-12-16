@@ -6,29 +6,29 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="A free Android app for Beancount plain-text accounting. It runs the real Beancount and Fava on your phone and keeps your ledger as ordinary text files, with no account and no tracking."
+      content="A free Android app for Beancount's plain-text double-entry accounting. See your net worth and balances, read Fava's reports and edit your ledger with a full entry form, with no account and no tracking."
     />
     <link rel="canonical" href="https://pintofi.github.io/beanbook/" />
     <meta name="theme-color" content="#0b5f5b" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Beanbook" />
     <meta property="og:title" content="Beanbook: Beancount and Fava on Android" />
-    <meta property="og:description" content="A free Android app for Beancount plain-text accounting. It runs the real Beancount and Fava on your phone and keeps your ledger as ordinary text files, with no account and no tracking." />
+    <meta property="og:description" content="A free Android app for Beancount's plain-text double-entry accounting. See your net worth and balances, read Fava's reports and edit your ledger with a full entry form, with no account and no tracking." />
     <meta property="og:url" content="https://pintofi.github.io/beanbook/" />
     <meta property="og:image" content="https://pintofi.github.io/beanbook/assets/social-preview.png" />
     <meta property="og:image:width" content="1280" />
     <meta property="og:image:height" content="640" />
-    <meta property="og:image:alt" content="Beanbook: plain-text accounting for Beancount, on your phone." />
+    <meta property="og:image:alt" content="Beanbook: Beancount's plain-text double-entry accounting, on your device." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Beanbook: Beancount and Fava on Android" />
-    <meta name="twitter:description" content="A free Android app for Beancount plain-text accounting. It runs the real Beancount and Fava on your phone and keeps your ledger as ordinary text files, with no account and no tracking." />
+    <meta name="twitter:description" content="A free Android app for Beancount's plain-text double-entry accounting. See your net worth and balances, read Fava's reports and edit your ledger with a full entry form, with no account and no tracking." />
     <meta name="twitter:image" content="https://pintofi.github.io/beanbook/assets/social-preview.png" />
     <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "MobileApplication",
   "name": "Beanbook",
-  "description": "A free Android app for Beancount plain-text accounting. It runs the real Beancount and Fava on your phone and keeps your ledger as ordinary text files, with no account and no tracking.",
+  "description": "A free Android app for Beancount's plain-text double-entry accounting. See your net worth and balances, read Fava's reports and edit your ledger with a full entry form, with no account and no tracking.",
   "url": "https://pintofi.github.io/beanbook/",
   "applicationCategory": "FinanceApplication",
   "operatingSystem": "Android 10 or later",
@@ -54,7 +54,8 @@
     "https://pintofi.github.io/beanbook/assets/screenshots/documents-light-1080.webp",
     "https://pintofi.github.io/beanbook/assets/screenshots/more-light-1080.webp",
     "https://pintofi.github.io/beanbook/assets/screenshots/more_end-light-1080.webp",
-    "https://pintofi.github.io/beanbook/assets/screenshots/more_app-light-1080.webp"
+    "https://pintofi.github.io/beanbook/assets/screenshots/more_app-light-1080.webp",
+    "https://pintofi.github.io/beanbook/assets/screenshots/more_last-light-1080.webp"
   ],
   "sameAs": [
     "https://github.com/pintofi/beanbook"
@@ -123,12 +124,11 @@
       <section class="shell hero">
         <div>
           <p class="folio">Beanbook:Android</p>
-          <h1 class="display" data-split>Your money, written down where you can read it.</h1>
+          <h1 class="display" data-split>Beancount's plain-text double-entry accounting, on your device.</h1>
           <p class="lede">
-            Beanbook is a free Android app for Beancount, plain-text double-entry accounting.
-            Record what you spend and earn, see where it goes, and keep receipts
-            with the entries they belong to. Everything stays on your phone as
-            text files; an exported copy opens in Beancount on a computer. No account to make. Your ledger never leaves this phone unless you share, sync or connect it.
+            Beancount and Fava running all on your device. Take a glance at your net worth and
+            account balances in your Beancount ledger, view Fava's reports, and modify it with
+            Beanbook's comprehensive entry form, all from the device in your hand.
           </p>
           <div class="actions">
             <a class="button button-filled" href="download.html">Download</a>
@@ -172,11 +172,6 @@
           <div><dt>beanquery</dt><dd>0.2.0</dd></div>
           <div><dt>beangulp</dt><dd>0.2.0</dd></div>
         </dl>
-        <p class="versions-note">
-          <strong>Real Beancount and Fava.</strong> The app runs the same
-          Beancount and Fava software people use on a desktop, so a ledger opens
-          the same way in both places.
-        </p>
       </section>
 
       <div class="tape" aria-hidden="true">
@@ -189,50 +184,98 @@
       <section class="section">
         <div class="shell">
           <div class="section-header" data-in>
-            <h2 class="total">Your file stays yours</h2>
+            <h2 class="total">What Beanbook does for your ledger</h2>
             <p>
-              Beanbook uses Beancount, plain-text double-entry accounting: each
-              transaction is a few lines of text that must balance, and every
-              report is worked out from those lines. Your records stay text
-              files in a folder, in your own layout, not locked inside a
-              database only this app can read. It suits people who want to own
-              their books as text.
+              Look at where you stand, change what is in the ledger, and keep
+              the paper that goes with it. Every report is worked out from the
+              entries, and every change is checked before it is saved.
             </p>
           </div>
           <ul class="rows">
             <li class="row">
-              <h3>Edit without giving up text</h3>
+              <h3>Your ledger at a glance</h3>
               <p>
-                Add transactions and other entries with a form, or edit your
-                ledger files directly. Every change is checked by Beancount
-                before it is saved.
+                Net worth, income, expenses and the balance of every account,
+                in Units, At cost or Market value, on Home, Balances and the widgets.
+              </p>
+              <a class="row-link" href="features.html#reports">Where the money went</a>
+            </li>
+            <li class="row">
+              <h3>Work on your ledger</h3>
+              <p>
+                Add, edit, delete and clone entries with a form that shows the
+                exact text it will write, and undo the last change.
               </p>
               <a class="row-link" href="features.html#entries">Entries and editing</a>
             </li>
             <li class="row">
-              <h3>Read the full reports</h3>
+              <h3>Still plain text</h3>
               <p>
-                Use Fava's reports, charts and account views, and BQL, Beancount's query language, on the phone.
+                Open any ledger file as text and edit it, with find and
+                replace, and a wavy underline under a line that cannot be read.
+              </p>
+              <a class="row-link" href="features.html#entries">Raw files</a>
+            </li>
+            <li class="row">
+              <h3>Attach and link documents</h3>
+              <p>
+                Photograph or pick a receipt or statement and link it to the
+                entry it belongs to.
+              </p>
+              <a class="row-link" href="features.html#documents">Documents</a>
+            </li>
+            <li class="row">
+              <h3>Fava dashboard and plugins</h3>
+              <p>
+                Fava's reports, charts and account views, BQL queries, and
+                the Fava plugins you use.
               </p>
               <a class="row-link" href="features.html#reports">Reports</a>
             </li>
             <li class="row">
-              <h3>Import, export and back up</h3>
+              <h3>No third-party servers</h3>
               <p>
-                Bring a ledger in, copy it out, back it up and restore it. Free,
-                like everything else, in both editions.
-              </p>
-              <a class="row-link" href="support.html">Everything is free</a>
-            </li>
-            <li class="row">
-              <h3>Keep control of network use</h3>
-              <p>
-                In local mode the app makes no network requests. The Expert edition
-                reaches the Python package index, GitHub or Chaquopy's index only
-                when you ask for a plugin, a package or an update check. With
-                your own Fava server, it connects only to the address you enter.
+                Your data stays on your device, or on your own Fava server.
               </p>
               <a class="row-link" href="privacy.html">Privacy policy</a>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section" id="introduction">
+        <div class="shell">
+          <div class="section-header" data-in>
+            <h2 class="total">Introduction to plain-text accounting</h2>
+          </div>
+          <ul class="rows">
+            <li class="row">
+              <h3>Double-entry accounting</h3>
+              <p>
+                Every entry records an amount leaving one account and arriving in
+                another, so the two sides add up to zero. A tracker shows what you
+                spent; double-entry also shows where the money came from, and a
+                typo shows up as an entry that stops balancing.
+              </p>
+              <a class="row-link" href="https://beancount.github.io/docs/the_double_entry_counting_method/">Learn more</a>
+            </li>
+            <li class="row">
+              <h3>Plain text</h3>
+              <p>
+                Your books are ordinary text files. Beancount reads them and Fava
+                shows them as reports; both are free, open source and written in
+                Python, so any editor, Git and your own scripts work with the files.
+              </p>
+              <a class="row-link" href="https://plaintextaccounting.org/">Learn more</a>
+            </li>
+            <li class="row">
+              <h3>Beancount and Fava</h3>
+              <p>
+                The documentation for each explains the file format, the reports
+                and the plugins in more depth, including the
+                <a href="https://beancount.github.io/fava/">Fava documentation</a>.
+              </p>
+              <a class="row-link" href="https://beancount.github.io/docs/">Beancount docs</a>
             </li>
           </ul>
         </div>
@@ -381,7 +424,7 @@
                 </span>
                 <span class="shot-text">
                   <strong>Reports</strong>
-                  <span>Fava&#x27;s reports, such as the income statement, run on the phone against your own ledger.</span>
+                  <span>Fava&#x27;s reports, such as the income statement, run against your ledger.</span>
                   <span class="shot-cue" aria-hidden="true">Open with notes</span>
                 </span>
               </a>
@@ -412,7 +455,7 @@
                 <span class="shot-text">
                   <strong>More</strong>
                   <span>Ledgers, accounts, files and documents, kept out of the way of the five main screens.</span>
-                  <span class="shot-cue" aria-hidden="true">Open with notes</span>
+                  <span class="shot-cue" aria-hidden="true">Open</span>
                 </span>
               </a>
             </li>
@@ -427,22 +470,37 @@
                 <span class="shot-text">
                   <strong>More, continued</strong>
                   <span>Backup and mirror, your own Fava server, reports on your Wi-Fi, and plugins.</span>
-                  <span class="shot-cue" aria-hidden="true">Open with notes</span>
+                  <span class="shot-cue" aria-hidden="true">Open</span>
                 </span>
               </a>
             </li>
             <li class="shot" data-shot="more_app" style="--i: 0">
-              <a class="shot-open" href="assets/screenshots/more_app-light-1080.webp" aria-label="Open annotated More, the app itself screen">
+              <a class="shot-open" href="assets/screenshots/more_app-light-1080.webp" aria-label="Open annotated More, the app screen">
                 <span class="shot-card">
                   <picture>
                     <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/more_app-dark-540.webp" />
-                    <img src="assets/screenshots/more_app-light-540.webp" width="540" height="960" alt="The end of the More menu under This app: Take the tour, Appearance, Diagnostics, Licences, About and Restart the app." loading="lazy" />
+                    <img src="assets/screenshots/more_app-light-540.webp" width="540" height="960" alt="The next part of the More menu: Scripts, then Help, Take the tour, Appearance and Diagnostics under This app." loading="lazy" />
                   </picture>
                 </span>
                 <span class="shot-text">
-                  <strong>More, the app itself</strong>
-                  <span>The tour, appearance, the recorded log, licences and version.</span>
-                  <span class="shot-cue" aria-hidden="true">Open with notes</span>
+                  <strong>More, the app</strong>
+                  <span>Scripts, the guide, the tour, appearance and the recorded log.</span>
+                  <span class="shot-cue" aria-hidden="true">Open</span>
+                </span>
+              </a>
+            </li>
+            <li class="shot" data-shot="more_last" style="--i: 1">
+              <a class="shot-open" href="assets/screenshots/more_last-light-1080.webp" aria-label="Open annotated More, the end screen">
+                <span class="shot-card">
+                  <picture>
+                    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/more_last-dark-540.webp" />
+                    <img src="assets/screenshots/more_last-light-540.webp" width="540" height="960" alt="The end of the More menu: Licences, About and Restart the app." loading="lazy" />
+                  </picture>
+                </span>
+                <span class="shot-text">
+                  <strong>More, the end</strong>
+                  <span>Licences, version and restarting the app.</span>
+                  <span class="shot-cue" aria-hidden="true">Open</span>
                 </span>
               </a>
             </li>
@@ -501,6 +559,13 @@
               free. They differ only in where plugins and the
               libraries they need can come from, whether a plugin can use your
               phone's own features, and how the app updates.
+            </p>
+            <p>
+              The Play edition is not on Google Play yet. Google requires 12
+              people to test it for 14 days in a row before it can be published,
+              so a closed test group is being gathered now. If you keep a
+              Beancount ledger and have an Android 10 or later phone,
+              <a href="https://github.com/pintofi/beanbook/discussions/categories/play-test">join the Play test</a>.
             </p>
             <div class="actions">
               <a class="button button-filled" href="download.html">Compare editions</a>

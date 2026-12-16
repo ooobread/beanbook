@@ -9,9 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The introduction explains each of the five kinds of account in one line. ([#630])
+- The mirror now sends what a script wrote even when a pass was already running, and Files marks a file Mirrored only when it matches the folder. ([#632])
+- Files no longer opens a ledger file that is not UTF-8 for editing, and a file with CRLF line endings keeps them. ([#631])
+- A mirror conflict now keeps one copy of the folder's file instead of a new one on every pass, and choosing another mirror folder starts fresh. ([#626])
+- Files is now a file explorer for the whole ledger folder, with folders, labels for what the ledger reads and what is mirrored, and editing for any text file. ([#627])
+- The mirror now follows every save, Undo and script run without waiting for the app to be opened again, and says why when it does not run. ([#625])
+- The package update check no longer fails when one fetched package is gone upstream, and skips withdrawn releases. ([#619])
+- Plugins: an updated package keeps its earlier version, and Go back under it puts that one back alone. ([#618])
+- Tapping the plugin updates notice after the app was closed checks again, so the updates are listed. ([#617])
+- The editor's find bar can replace one match or all, match whole words or a regular expression, and jump to a line. ([#608])
+- The file editor underlines lines Beancount cannot read with a red wave and says why, and Save asks first when an edit adds errors. ([#606])
+- Diagnostics: hold a line to select several, then copy or share them; a notice appears after a crash. ([#603])
+- The file editor suggests accounts, payees, tags, links, currencies and directives as you type, following Fava's rules. ([#605])
 - The file editor has a find bar: match count, next and previous, and match case. ([#595])
 - Each package with an update has its own Update button in Plugins, beside Update packages for all of them. ([#598])
 - A short tour of the app, shown once after setup, explains each part. ([#591])
+- Expert edition: Plugins can install plugin updates and package updates by themselves, each behind its own switch and a confirmation. ([#615])
 - Expert edition: Plugins can check for newer plugins and packages on its own, daily, weekly or monthly, and post a notice. ([#593])
 - Diagnostics shows each line with its time, a marked level and tag, and can search, filter by level, copy one line and show Android's own record. ([#594])
 - A Help button at the top of most screens opens the guide page for that screen. ([#585])
@@ -27,10 +41,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The welcome page lists what Beanbook does for a Beancount ledger, and the introduction for newcomers is three pages: double-entry accounting, plain-text accounting, and your first ledger. ([#610])
+- Typing in a long file in the editor is faster, and the draft is saved a moment after you stop typing. ([#601])
 - Importing a ledger asks for your main file, and the folder question lists the `include` lines it needs to read. ([#552])
 
 ### Fixed
 
+- The diagnostic log now removes `access_token`, `client_secret` and similar values, a bare Bearer token and signed-URL parts. ([#603])
+- Updating fava-portfolio-returns no longer fails on a missing SciPy, for this release and for later ones that keep the same file. ([#600])
 - A plugin update that is stopped before it has loaded is undone, and two installs can no longer run at once. ([#592])
 - A plugin update that does not load, and other failed actions, now open in a dialog with the reason instead of a note far down the screen. ([#590])
 - The What's new sheet no longer shows empty brackets where an entry named an issue. ([#554])
@@ -548,3 +566,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#594]: https://github.com/pintofi/beanbook/issues/594
 [#595]: https://github.com/pintofi/beanbook/issues/595
 [#598]: https://github.com/pintofi/beanbook/issues/598
+[#600]: https://github.com/pintofi/beanbook/issues/600
+[#601]: https://github.com/pintofi/beanbook/issues/601
+[#603]: https://github.com/pintofi/beanbook/issues/603
+[#605]: https://github.com/pintofi/beanbook/issues/605
+[#606]: https://github.com/pintofi/beanbook/issues/606
+[#608]: https://github.com/pintofi/beanbook/issues/608
+[#610]: https://github.com/pintofi/beanbook/issues/610
+[#615]: https://github.com/pintofi/beanbook/issues/615
+[#617]: https://github.com/pintofi/beanbook/issues/617
+[#618]: https://github.com/pintofi/beanbook/issues/618
+[#619]: https://github.com/pintofi/beanbook/issues/619
+[#625]: https://github.com/pintofi/beanbook/issues/625
+[#626]: https://github.com/pintofi/beanbook/issues/626
+[#627]: https://github.com/pintofi/beanbook/issues/627
+[#630]: https://github.com/pintofi/beanbook/issues/630
+[#631]: https://github.com/pintofi/beanbook/issues/631
+[#632]: https://github.com/pintofi/beanbook/issues/632

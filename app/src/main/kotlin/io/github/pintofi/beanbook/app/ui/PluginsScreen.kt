@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.pintofi.beanbook.core.data.PluginIntegrity
+import io.github.pintofi.beanbook.core.data.UpstreamRef
 import io.github.pintofi.beanbook.core.domain.PluginPolicy
 import io.github.pintofi.beanbook.app.packages.PackagesStatus
 import io.github.pintofi.beanbook.app.packages.PackagesUi
@@ -371,6 +372,7 @@ private fun PackagesSection(
     val checkNeedsCd = stringResource(R.string.packages_check_needs_cd)
 
     if (installed.isNotEmpty() || packages.canGoBack) PackageUpdates(packages)
+    if (packages.canCheck && installed.isNotEmpty()) PackageAutoInstall()
 
     FolioGroup {
         item {
@@ -382,6 +384,8 @@ private fun PackagesSection(
                     is PackagesStatus.Fetching ->
                         StatusLine(stringResource(R.string.packages_fetching, status.request))
 
+                    is PackagesStatus.Working -> StatusLine(status.text)
+
                     is PackagesStatus.Confirming -> Notice(
                         NoticeTone.ATTENTION,
                         modifier = Modifier.semantics { contentDescription = confirmCd },
@@ -390,9 +394,7 @@ private fun PackagesSection(
                         run {
                             Text(
                                 pluralStringResource(
-                                    R.plurals.packages_to_download,
-                                    resolution.wheels.size,
-                                    resolution.wheels.size,
+                                    R.plurals.packages_to_download, resolution.wheels.size, resolution.wheels.size,
                                 ),
                                 style = MaterialTheme.typography.titleSmall,
                             )
@@ -471,11 +473,30 @@ private fun PackagesSection(
         ) {
             grouped.forEach { pkg ->
                 item {
-                    FolioRow(
-                        title = pkg.name,
-                        detail = pkg.version?.let { stringResource(R.string.packages_version, it) },
-                        icon = Icons.Outlined.Inventory2,
-                    )
+                    Column {
+                        val newer = packages.updates.firstOrNull { it.name == UpstreamRef.normalise(pkg.name) }
+                        val alsoAdds = if (newer == null) emptyList() else packages.updates.filter { it.from == null }
+                        val version = pkg.version?.let { stringResource(R.string.package_version, it) }
+                        val update = newer?.let { stringResource(R.string.package_update_available, it.to) }
+                        val adds = alsoAdds.takeIf { it.isNotEmpty() }
+                            ?.let { stringResource(R.string.package_also_adds, it.joinToString { a -> a.name }) }
+                        FolioRow(
+                            title = pkg.name,
+                            detail = listOfNotNull(version, update, adds).joinToString("\n").ifEmpty { null },
+                            icon = Icons.Outlined.Inventory2,
+                        )
+                        // The version this package had before it was last updated, kept for this button.
+                        packages.kept[UpstreamRef.normalise(pkg.name)]?.let { earlier ->
+                            val spoken = stringResource(R.string.go_back_to_version_of, earlier, pkg.name)
+                            FolioBody {
+                                OutlinedButton(
+                                    onClick = { packages.onGoBackOne(UpstreamRef.normalise(pkg.name)) },
+                                    enabled = status is PackagesStatus.Idle,
+                                    modifier = Modifier.semantics { contentDescription = spoken },
+                                ) { Text(stringResource(R.string.go_back_to_version, earlier)) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -532,7 +553,7 @@ internal fun CatalogueSection(
         FolioHeading(stringResource(R.string.plugins_installed_heading))
         if (catalogue.canCheck) {
             CheckForUpdates(catalogue)
-            AutomaticChecks()
+            AutomaticChecks(pluginSwitch = true)
         }
         FolioGroup {
             installed.forEach { entry -> item { CatalogueRow(entry, catalogue, status(entry.id)) } }
@@ -714,6 +735,7 @@ private fun CatalogueRow(
                 }
                 OutlinedButton(
                     onClick = { catalogue.onRemove(entry.id) },
+                    enabled = working is io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Idle,
                     modifier = Modifier.semantics { contentDescription = removeCd },
                 ) { Text(stringResource(R.string.remove)) }
             }
@@ -936,7 +958,7 @@ private fun CheckForUpdates(catalogue: io.github.pintofi.beanbook.app.plugins.Ca
  * stopped is followed by a check when this screen opens, so what it announced is listed here.
  */
 @Composable
-private fun AutomaticChecks() {
+internal fun AutomaticChecks(pluginSwitch: Boolean, notificationsOn: Boolean? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val app = context.applicationContext as? io.github.pintofi.beanbook.app.BeancountApplication ?: return
     val settings = app.updateSettings
@@ -982,6 +1004,7 @@ private fun AutomaticChecks() {
             label = { names.getValue(it) },
             describe = { intervalCds.getValue(it) },
             maxLines = 1,
+            showCheck = false,
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
@@ -997,7 +1020,7 @@ private fun AutomaticChecks() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (interval != io.github.pintofi.beanbook.app.plugins.UpdateInterval.OFF &&
-            !io.github.pintofi.beanbook.app.reminders.ReminderNotice.notificationsOn(context)
+            !(notificationsOn ?: io.github.pintofi.beanbook.app.reminders.ReminderNotice.notificationsOn(context))
         ) {
             Text(
                 stringResource(R.string.updates_notifications_off),
@@ -1014,7 +1037,21 @@ private fun AutomaticChecks() {
             }) { Text(stringResource(R.string.updates_notifications_settings)) }
         }
     }
+    if (pluginSwitch && interval != io.github.pintofi.beanbook.app.plugins.UpdateInterval.OFF) {
+        AutoInstallSwitch(
+            title = stringResource(R.string.auto_install_plugins_title),
+            detail = stringResource(R.string.auto_install_plugins_detail),
+            confirmText = stringResource(R.string.auto_install_plugins_confirm),
+            checked = settings.autoPlugins,
+            onChange = { runCatching { settings.saveAutoPlugins(it) }; applyUpdateWork(context, settings) },
+        )
+    }
 }
+
+private fun applyUpdateWork(
+    context: android.content.Context,
+    settings: io.github.pintofi.beanbook.app.plugins.UpdateSettings,
+) = io.github.pintofi.beanbook.app.plugins.UpdateWorker.apply(context, settings)
 
 /** The name the provider gives a picked document, for the label shown against the plugin. */
 private fun displayNameOf(context: android.content.Context, uri: android.net.Uri): String =
@@ -1022,3 +1059,23 @@ private fun displayNameOf(context: android.content.Context, uri: android.net.Uri
         val column = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
         if (column >= 0 && cursor.moveToFirst()) cursor.getString(column) else null
     } ?: uri.lastPathSegment?.substringAfterLast('/').orEmpty()
+
+/** The switch for package updates, shown once checks are on. */
+@Composable
+private fun PackageAutoInstall() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val app = context.applicationContext as? io.github.pintofi.beanbook.app.BeancountApplication ?: return
+    val settings = app.updateSettings
+    // The interval is chosen under Installed plugins; with no plugin installed that section is not there, so
+    // it is offered here, and packages can be checked and updated on their own.
+    val pluginsInstalled by app.catalogueState.installed.collectAsStateWithLifecycle()
+    if (pluginsInstalled.isEmpty()) AutomaticChecks(pluginSwitch = false)
+    if (settings.interval == io.github.pintofi.beanbook.app.plugins.UpdateInterval.OFF) return
+    AutoInstallSwitch(
+        title = stringResource(R.string.auto_install_packages_title),
+        detail = stringResource(R.string.auto_install_packages_detail),
+        confirmText = stringResource(R.string.auto_install_packages_confirm),
+        checked = settings.autoPackages,
+        onChange = { runCatching { settings.saveAutoPackages(it) }; applyUpdateWork(context, settings) },
+    )
+}

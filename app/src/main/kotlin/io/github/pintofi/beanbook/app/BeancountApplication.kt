@@ -118,14 +118,18 @@ class BeancountApplication : Application() {
     val drafts: DraftStore by lazy { DraftStore(workspace) }
 
     val editorController: EditorController by lazy {
-        EditorController(workspace, writer, drafts, appScope, context = this) { id, result ->
-            undo.offerFor(id, result, getString(R.string.undo_saved_file))
-        }
+        EditorController(
+            workspace, writer, drafts, appScope, context = this,
+            onCommitted = { id, result -> undo.offerFor(id, result, getString(R.string.undo_saved_file)) },
+            check = { text, file, main -> editor.checkSource(text, file, main).getOrNull() },
+        )
     }
 
     /** Offers to take back the last save, delete or file edit. */
     val undo: io.github.pintofi.beanbook.app.undo.UndoController by lazy {
-        io.github.pintofi.beanbook.app.undo.UndoController(writer, workScope, context = this)
+        io.github.pintofi.beanbook.app.undo.UndoController(writer, workScope, context = this) { id ->
+            mirror.syncAfterCommit(id)
+        }
     }
 
     /** Importing a ledger from the file the person selects, and the files it links to. */
@@ -144,10 +148,7 @@ class BeancountApplication : Application() {
             // A change made after the app was stopped has no screen waiting for it: read the ledger again.
             controller.afterRestored = { projectId, committed ->
                 undo.offerFor(projectId, committed, getString(R.string.undo_saved_change_errors))
-                workScope.launch {
-                    ledgerState.load(workspace.mainFile(projectId).absolutePath)
-                    mirror.syncAfterCommit(projectId)
-                }
+                workScope.launch { ledgerState.load(workspace.mainFile(projectId).absolutePath) }
             }
         }
     }
@@ -346,6 +347,7 @@ class BeancountApplication : Application() {
                     .probe(dir.absolutePath, modules.joinToString(","), currentPluginPolicy().allowsAndroidBridge)
                     .getOrNull()
             },
+            withoutSaves = { writer.exclusive(it) },
         )
     }
 
@@ -366,7 +368,10 @@ class BeancountApplication : Application() {
             currentPluginPolicy(),
             appScope,
             importable = { pluginsState.enabledDirectories() },
-        )
+        ).also { runner ->
+            // A script writes files itself, outside the writer, so nothing else would tell the mirror.
+            runner.onFinished = { projectsState.activeId.value?.let { mirror.syncWhenIdle(it) } }
+        }
     }
 
     /**
@@ -422,7 +427,12 @@ class BeancountApplication : Application() {
             observer = { line ->
                 io.github.pintofi.beanbook.app.diagnostics.Diagnostics.i("ProjectWriter", line)
             },
-            onWriting = { active -> ledgerWatcher.ownWrite(active) },
+            // A pass after every commit, from here, so no save path has to remember to ask for one. The mirror
+            // ignores the commits its own pass makes.
+            onWriting = { active ->
+                ledgerWatcher.ownWrite(active)
+                if (!active) projectsState.activeId.value?.let { mirror.syncAfterCommit(it) }
+            },
             onCommitted = { projectId, operation ->
                 githubSync.syncAfterCommit(projectId, operation)
             },

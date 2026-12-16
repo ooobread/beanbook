@@ -11,7 +11,8 @@ import java.io.File
 /**
  * The app's record of what it did, and the report a user can hand over.
  *
- * Nothing here leaves the device on its own. The app makes no network request in local mode
+ * Nothing here leaves the device on its own. The app makes no network request in local mode,
+ * unless update checks are on,
  * and reports nothing anywhere, which is the promise on the website and in the store
  * listing; a log that uploaded itself would break it. So the record is written locally, shown
  * on a screen, and **sent by the user, deliberately, through the share sheet** -- or not at
@@ -71,13 +72,21 @@ object Diagnostics {
      * The header is first because it answers the questions any report gets asked back.
      */
     fun report(): String = buildString {
+        val appLog = log?.text().orEmpty()
+        val entries = io.github.pintofi.beanbook.core.data.parseLogLines(appLog.lines().filter { it.isNotEmpty() })
+        appendLine("Generated ${java.time.Instant.now()}")
+        appendLine(
+            "App log: ${entries.size} entries, " +
+                "${entries.count { it.level == io.github.pintofi.beanbook.core.data.LogLevel.ERROR }} errors, " +
+                "${entries.count { it.level == io.github.pintofi.beanbook.core.data.LogLevel.WARN }} warnings",
+        )
         appendLine("Beanbook ${BuildConfig.VERSION_NAME} (${BuildConfig.FLAVOR}, ${BuildConfig.BUILD_TYPE})")
         appendLine("Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("Device ${Build.MANUFACTURER} ${Build.MODEL}, ${Build.SUPPORTED_ABIS.firstOrNull()}")
         appendLine(DiagnosticLog.redact(runCatching { describeEngine() }.getOrDefault("engine: unknown")))
         appendLine()
         appendLine("--- app log ---")
-        appendLine(log?.text().orEmpty().ifBlank { "(nothing recorded yet)" })
+        appendLine(appLog.ifBlank { "(nothing recorded yet)" })
         appendLine("--- system log for this process ---")
         appendLine(systemLog().ifBlank { "(none available)" })
     }

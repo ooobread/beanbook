@@ -11,6 +11,7 @@ import io.github.pintofi.beanbook.app.packages.FetchResult
 import io.github.pintofi.beanbook.app.packages.Resolution
 import io.github.pintofi.beanbook.app.packages.UpdateChecker
 import io.github.pintofi.beanbook.app.packages.WheelFetcher
+import io.github.pintofi.beanbook.core.data.AutoUpdate
 import io.github.pintofi.beanbook.core.data.CatalogueInstaller
 import io.github.pintofi.beanbook.core.data.PluginCatalogue
 import io.github.pintofi.beanbook.core.data.UpstreamRelease
@@ -143,8 +144,8 @@ class CatalogueState(
     fun update(id: String) = request(id, upgrade = true)
 
     /**
-     * Asks each installed plugin's source whether a newer version exists. Only when the person taps:
-     * nothing checks in the background, and a plugin whose source the app does not know is left out
+     * Asks each installed plugin's source whether a newer version exists. On a tap, or at the interval
+     * the person chose (see [UpdateWorker]); a plugin whose source the app does not know is left out
      * and said so. The answer is kept until the next check; an update uses the version it found.
      */
     fun checkForUpdates() {
@@ -232,6 +233,47 @@ class CatalogueState(
         return CheckAnswer(found, names, failed, unchecked, asked)
     }
 
+    /** The plugins whose newer version [AutoUpdate] allows to install without asking. */
+    fun autoInstallable(failed: Set<String>): List<String> = _updates.value.mapNotNull { (id, release) ->
+        val entry = catalogue.entries.firstOrNull { it.id == id }
+        val verdict = if (id in installer.installed()) {
+            AutoUpdate.decide(
+                id, entry, installer.record(id, entry), release, failed, isProvided = fetcher(id)::isProvided,
+            )
+        } else {
+            AutoUpdate.Verdict.Announce("not installed")
+        }
+        if (verdict is AutoUpdate.Verdict.Announce) Diagnostics.i(TAG, "$id is announced only: ${verdict.reason}")
+        id.takeIf { verdict == AutoUpdate.Verdict.Install }
+    }
+
+    /** The `id@version` key of the update found for [id], as the worker records it. */
+    fun updateKey(id: String): String? = _updates.value[id]?.let { "$id@${it.version}" }
+
+    /**
+     * Installs the newer version the last check found for [id], and says how it ended. For the scheduled run:
+     * it waits for its turn only by refusing ([UpdateOutcome.Skipped]) when another change holds it, says
+     * nothing on screen, and does not ask for the "keep working" service, which Android refuses to a
+     * background start. An update that does not load is rolled back, as for a tap.
+     */
+    suspend fun updateNow(id: String): UpdateOutcome {
+        val entry = catalogue.entries.firstOrNull { it.id == id }
+            ?: return UpdateOutcome.Skipped("not in the catalogue")
+        if (!canInstall || entry.install == null) return UpdateOutcome.Skipped("cannot install here")
+        if (id !in installer.installed()) return UpdateOutcome.Skipped("not installed")
+        val release = _updates.value[id] ?: return UpdateOutcome.Skipped("no update found")
+        if (_status.value is CatalogueStatus.Installing || !CodeChanges.tryStart()) {
+            return UpdateOutcome.Skipped("another install is running")
+        }
+        _status.value = CatalogueStatus.Installing(id)
+        try {
+            return updateFromUpstream(entry, release, quiet = true)
+        } finally {
+            _status.value = CatalogueStatus.Idle
+            CodeChanges.finish()
+        }
+    }
+
     /** Works out what installing [id] needs, and shows it. Downloads no plugin code. */
     fun request(id: String) = request(id, upgrade = false)
 
@@ -281,7 +323,7 @@ class CatalogueState(
         if (_status.value is CatalogueStatus.Installing) return
         if (upgrade && id !in installer.installed()) return
         if (!CodeChanges.tryStart()) {
-            _message.value = CodeChanges.busy(context)
+            _message.value = context.getString(R.string.update_busy)
             return
         }
         _status.value = CatalogueStatus.Installing(id)
@@ -305,7 +347,8 @@ class CatalogueState(
                     val release = if (upgrade) _updates.value[id] else null
                     if (release == null) {
                         val resolution = withContext(Dispatchers.IO) { resolve(entry) }
-                        install(entry, resolution, upgrade)
+                        // An update to the version the app carries is tried like any other: it stays only if it loads.
+                        install(entry, resolution, upgrade, trial = upgrade)
                     } else {
                         updateFromUpstream(entry, release)
                     }
@@ -346,24 +389,30 @@ class CatalogueState(
      * Fetches what upstream published for [entry], checks it is the file the source named, and
      * installs it as an update that is only kept if it loads.
      */
-    private suspend fun updateFromUpstream(entry: PluginCatalogue.Entry, release: UpstreamRelease) {
+    private suspend fun updateFromUpstream(
+        entry: PluginCatalogue.Entry,
+        release: UpstreamRelease,
+        quiet: Boolean = false,
+    ): UpdateOutcome {
         val prepared = withContext(Dispatchers.IO) {
             runCatching {
                 val bytes = ArchiveFetcher().fetch(release.archive).getOrThrow()
                 UpstreamReleases.entryFor(entry, release, bytes) to bytes
             }
         }
-        prepared
-            .onSuccess { (updated, bytes) ->
-                val resolution = withContext(Dispatchers.IO) { resolve(updated) }
-                install(updated, resolution, upgrade = true, prefetched = bytes, trial = true)
-            }
-            .onFailure {
-                _status.value = CatalogueStatus.Idle
+        prepared.onFailure {
+            _status.value = CatalogueStatus.Idle
+            if (!quiet) {
                 val reason = it.message?.let { m -> localizePackageReason(context, m) }
                     ?: context.getString(R.string.download_failed)
                 _message.value = context.getString(R.string.catalogue_update_failed_unchanged, entry.name, reason)
             }
+        }
+        val (updated, bytes) = prepared.getOrElse {
+            return UpdateOutcome.Failed(it.message ?: "the download failed")
+        }
+        val resolution = withContext(Dispatchers.IO) { resolve(updated) }
+        return install(updated, resolution, upgrade = true, prefetched = bytes, trial = true, quiet = quiet)
     }
 
     /** The update did not load, so it is not kept. */
@@ -389,7 +438,8 @@ class CatalogueState(
         upgrade: Boolean,
         prefetched: ByteArray? = null,
         trial: Boolean = false,
-    ) {
+        quiet: Boolean = false,
+    ): UpdateOutcome {
         val was = installer.installed()[entry.id].orEmpty()
         // The installed version is only touched once the new one has passed its checks, and only then is
         // there anything to go back to: a failure before that must leave the installed plugin alone.
@@ -423,45 +473,56 @@ class CatalogueState(
         }
         _status.value = CatalogueStatus.Idle
         Diagnostics.i(TAG, "catalogue install ${entry.id} -> ${outcome.isSuccess}")
-        outcome
-            .onSuccess {
+        val result: UpdateOutcome = outcome.fold(
+            onSuccess = {
                 onEngineStale()
                 _updates.value = _updates.value - entry.id
-                _message.value = if (resolution.unavailable.isEmpty()) {
-                    val resId = if (upgrade) R.string.catalogue_updated_name else R.string.catalogue_installed_name
-                    context.getString(resId, entry.name)
-                } else {
-                    val resId = if (upgrade) {
-                        R.string.catalogue_updated_partial
+                if (!quiet) {
+                    _message.value = if (resolution.unavailable.isEmpty()) {
+                        val resId = if (upgrade) R.string.catalogue_updated_name else R.string.catalogue_installed_name
+                        context.getString(resId, entry.name)
                     } else {
-                        R.string.catalogue_installed_partial
+                        val resId = if (upgrade) {
+                            R.string.catalogue_updated_partial
+                        } else {
+                            R.string.catalogue_installed_partial
+                        }
+                        context.getString(resId, entry.name, resolution.unavailable.joinToString())
                     }
-                    context.getString(resId, entry.name, resolution.unavailable.joinToString())
                 }
-            }
-            .onFailure { failure ->
+                UpdateOutcome.Kept(entry.name)
+            },
+            onFailure = { failure ->
                 if (failure is TrialFailed) {
-                    val earlier = was.ifEmpty { context.getString(R.string.catalogue_earlier_version) }
-                    _message.value = context.getString(
-                        R.string.catalogue_trial_failed,
-                        entry.name,
-                        entry.install?.version.orEmpty(),
-                        localizeProbeReason(context, failure.reason),
-                        earlier,
-                    )
-                    return@onFailure
-                }
-                val reason = failure.message?.let { m -> localizePackageReason(context, m) }
-                    ?: context.getString(R.string.download_failed)
-                val resId = if (upgrade) {
-                    R.string.catalogue_update_failed_retry
+                    if (!quiet) {
+                        val earlier = was.ifEmpty { context.getString(R.string.catalogue_earlier_version) }
+                        _message.value = context.getString(
+                            R.string.catalogue_trial_failed,
+                            entry.name,
+                            entry.install?.version.orEmpty(),
+                            localizeProbeReason(context, failure.reason),
+                            earlier,
+                        )
+                    }
+                    UpdateOutcome.NotKept(failure.reason)
                 } else {
-                    R.string.catalogue_install_failed_retry
+                    if (!quiet) {
+                        val reason = failure.message?.let { m -> localizePackageReason(context, m) }
+                            ?: context.getString(R.string.download_failed)
+                        val resId = if (upgrade) {
+                            R.string.catalogue_update_failed_retry
+                        } else {
+                            R.string.catalogue_install_failed_retry
+                        }
+                        _message.value = context.getString(resId, entry.name, reason)
+                    }
+                    UpdateOutcome.Failed(failure.message ?: "the download failed")
                 }
-                _message.value = context.getString(resId, entry.name, reason)
-            }
+            },
+        )
         _installed.value = installer.installed()
         _previous.value = previousVersions()
+        return result
     }
 
     fun clearMessage() {
@@ -473,7 +534,7 @@ class CatalogueState(
         val entry = catalogue.entries.firstOrNull { it.id == id }
         if (_status.value is CatalogueStatus.Installing) return
         if (!CodeChanges.tryStart()) {
-            _message.value = CodeChanges.busy(context)
+            _message.value = context.getString(R.string.update_busy)
             return
         }
         scope.launch {
@@ -508,7 +569,7 @@ class CatalogueState(
         val entry = catalogue.entries.firstOrNull { it.id == id }
         if (_status.value is CatalogueStatus.Installing) return
         if (!CodeChanges.tryStart()) {
-            _message.value = CodeChanges.busy(context)
+            _message.value = context.getString(R.string.update_busy)
             return
         }
         scope.launch {

@@ -158,6 +158,7 @@ fun EntryDetailScreen(
                     val shareCd = stringResource(R.string.entry_detail_share_doc_cd, docName)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(

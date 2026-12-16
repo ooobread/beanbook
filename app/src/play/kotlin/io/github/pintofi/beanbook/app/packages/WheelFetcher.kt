@@ -27,7 +27,10 @@ class WheelFetcher(
     @Suppress("UNUSED_PARAMETER") allowNative: Boolean,
     @Suppress("UNUSED_PARAMETER") assets: android.content.res.AssetManager? = null,
 ) {
-    fun resolve(names: List<String>): Result<Resolution> =
+    fun resolve(
+        names: List<String>,
+        @Suppress("UNUSED_PARAMETER") strict: Boolean = true,
+    ): Result<Resolution> =
         Result.failure(UnsupportedOperationException(REASON))
 
     fun install(
@@ -37,12 +40,20 @@ class WheelFetcher(
 
     fun installed(): Set<String> = emptySet()
 
+    fun isProvided(@Suppress("UNUSED_PARAMETER") name: String): Boolean = false
+
     fun checkUpdates(): Result<List<PackageUpdate>> = Result.failure(UnsupportedOperationException(REASON))
 
     fun applyUpdates(@Suppress("UNUSED_PARAMETER") updates: List<PackageUpdate>): FetchResult =
         FetchResult.Refused(REASON)
 
     fun importNames(@Suppress("UNUSED_PARAMETER") wheels: List<Wheel>): List<String> = emptyList()
+
+    fun importNamesOf(@Suppress("UNUSED_PARAMETER") names: Collection<String>): List<String> = emptyList()
+
+    fun keptVersions(): Map<String, String> = emptyMap()
+
+    fun goBack(@Suppress("UNUSED_PARAMETER") name: String): FetchResult = FetchResult.Refused(REASON)
 
     fun preloadNativeLibraries(): List<String> = emptyList()
 

@@ -39,7 +39,7 @@ storage off the device.
 
 ## When the app uses the network
 
-In local mode the app makes no network requests at all. It works with the network off. The
+In local mode the app makes no network requests, unless you turn on update checks (Expert only, off by default). It works with the network off. The
 embedded Fava binds only to `127.0.0.1` on an ephemeral port and requires a token generated per
 process, so it is reachable from inside the app and nowhere else, unless you turn on Share on
 Wi-Fi (below).
@@ -48,7 +48,7 @@ Some buttons, such as Help, Source code and Read more, open a web page in your b
 them. Your browser then visits that site, which sees your address as with any visit. Beanbook sends nothing with
 the link.
 
-There are three outbound paths in the whole codebase, and each is one you start:
+There are three outbound paths in the whole codebase, and each is one you start or turn on:
 
 **Your own Fava server.** If you enter an address for remote mode, the app connects to it and
 sends what is needed to show your ledger, including a username and password if your server asks
@@ -59,7 +59,7 @@ on.
 catalogue plugin, it is downloaded from the Python Package Index (`pypi.org` and
 `files.pythonhosted.org`), from Chaquopy's index of Android builds (`chaquo.com`), or from
 GitHub (`codeload.github.com`). The request contains the package name; none of your ledger goes
-with it. A download from the Python Package Index must match the hash the index publishes before it is unpacked. A GitHub archive publishes none, so only HTTPS protects it, and the app records that. The Play
+with it. If you turn on checking by itself, the app asks these hosts on its own at the interval you chose; if you also turn on installing updates by themselves, it downloads them without asking each time. A download from the Python Package Index must match the hash the index publishes before it is unpacked. A GitHub archive publishes none, so only HTTPS protects it, and the app records that. The Play
 edition never downloads code from anywhere.
 
 **Share on Wi-Fi (incoming connections, off by default).** If you turn this on in More → Share on
@@ -75,7 +75,7 @@ sent to the developer or to anyone else, and sharing makes no outgoing request.
 Sharing a document to another app is a fourth transfer, but it happens only when you tap Share
 and choose the recipient. Android grants that app read access to the one file.
 
-**Updates are not one of those paths.** Neither edition checks for one, and neither can install
+**App updates are not one of those paths.** Neither edition checks for one, and neither can install
 a package: no build requests `REQUEST_INSTALL_PACKAGES`. Play delivers updates for the Play
 edition; the Expert edition is installed from a file, so a new version arrives the way the
 first one did, and Android refuses any file not signed with the key that signed the app you
@@ -105,8 +105,11 @@ no other time.
   still going after you leave the app, and to tell you when an entry you set a reminder for
   is due. A check every few hours reads only files on the phone. **Wake lock**, held with a timeout while that work
   finishes. **Network state**, to find the Wi-Fi address when you share Reports.
-- **Run at start-up**, added by the scheduler library so scheduled backups survive a restart.
-  Nothing else uses it.
+- **Run at start-up**, added by the scheduler library so scheduled backups, reminders and update checks
+  continue after a restart.
+- **Ignore battery optimisation**, Expert edition only, and only asked for: on the last setup step, and when you
+  turn on installing plugin or package updates by themselves. It lets those installs finish without Android
+  stopping them. Refusing it changes nothing else.
 
 Neither edition asks to install packages.
 
@@ -121,8 +124,8 @@ No third-party component in the app talks to anyone.
 
 ## Deleting your data
 
-Uninstalling removes app-private storage, including any stored server password. Your exported copies, backups, and mirrored folders are yours and are left alone, because
-they are your records and they live where you put them. There is no account to close.
+Uninstalling removes app-private storage, including any stored server password. Your exported copies, backups, and mirrored folders are left alone, because
+they live where you put them. There is no account to close.
 
 ## Further reading
 
