@@ -8,9 +8,7 @@ import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.diagnostics.Diagnostics
-import io.github.pintofi.beanbook.app.plainReason
 import io.github.pintofi.beanbook.app.plugins.CodeChanges
 import io.github.pintofi.beanbook.app.plugins.UpdateOutcome
 import io.github.pintofi.beanbook.app.plugins.probeFailure

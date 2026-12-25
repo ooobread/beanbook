@@ -39,7 +39,6 @@ import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.ui.TonalButton
 import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
 import io.github.pintofi.beanbook.app.ui.theme.Measure
-import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
 
 /** How many steps the setup has after "ways in": Basics, Accounts, Get set. */
 internal const val SETUP_STEPS = 3

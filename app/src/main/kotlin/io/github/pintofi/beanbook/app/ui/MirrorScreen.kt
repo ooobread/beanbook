@@ -28,11 +28,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.mirror.MirrorHistoryEntry
 import io.github.pintofi.beanbook.app.mirror.MirrorStatus
 import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme

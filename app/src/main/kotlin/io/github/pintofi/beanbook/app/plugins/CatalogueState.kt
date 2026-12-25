@@ -7,14 +7,12 @@ import io.github.pintofi.beanbook.app.plainReason
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.diagnostics.Diagnostics
 import io.github.pintofi.beanbook.app.packages.ArchiveFetcher
 import io.github.pintofi.beanbook.app.packages.FetchResult
 import io.github.pintofi.beanbook.app.packages.Resolution
 import io.github.pintofi.beanbook.app.packages.UpdateChecker
 import io.github.pintofi.beanbook.app.packages.WheelFetcher
-import io.github.pintofi.beanbook.app.plainReason
 import io.github.pintofi.beanbook.core.data.AutoUpdate
 import io.github.pintofi.beanbook.core.data.CatalogueInstaller
 import io.github.pintofi.beanbook.core.data.PluginCatalogue

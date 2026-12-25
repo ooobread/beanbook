@@ -51,7 +51,6 @@ import io.github.pintofi.beanbook.core.data.RestoreStaged
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
 import io.github.pintofi.beanbook.core.data.AppDataGroup
-import io.github.pintofi.beanbook.core.data.RestoreStaged
 
 /**
  * Whether scheduled backups are encrypted, and how to change it: [onChange] gets the passphrase

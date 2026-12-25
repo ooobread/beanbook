@@ -195,11 +195,12 @@ fun DocumentsScreen(
         // Two jobs, kept apart. Beyond being what the user asked for, it is what keeps the
         // camera unbound while somebody is only tidying up: CameraPane below is reached only
         // in ADD, so ORGANIZE never opens the device.
+        val modeLabels = DocumentsMode.entries.associateWith { it.localizedLabel() }
         ConnectedChoiceRow(
             options = DocumentsMode.entries,
             selected = shownMode,
             onSelect = { showMode(it) },
-            label = { it.localizedLabel() },
+            label = { modeLabels.getValue(it) },
             // Two choices with the colour to tell them apart; a tick would break "Organize" at large text.
         )
 

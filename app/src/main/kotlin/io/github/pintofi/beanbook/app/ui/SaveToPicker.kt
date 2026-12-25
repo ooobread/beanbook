@@ -111,7 +111,7 @@ fun SaveToMenu(targets: SaveTargets, kind: String, open: Boolean, onDismiss: () 
     var naming by rememberSaveable { mutableStateOf(false) }
     val default = targets.defaultFor(kind)
     val defaultText = if (default != null) {
-        stringResource(R.string.save_to_default_with_file, default)
+        stringResource(R.string.save_to_default_with, default)
     } else {
         stringResource(R.string.save_to_default)
     }
