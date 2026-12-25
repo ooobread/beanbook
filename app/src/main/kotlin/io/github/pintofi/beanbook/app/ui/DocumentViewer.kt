@@ -97,7 +97,6 @@ fun DocumentViewer(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                 ) {
                     val closeCd = stringResource(R.string.viewer_close_cd, file.name)
-                    val shareCd = stringResource(R.string.entry_detail_share_doc_cd, file.name)
                     IconButton(
                         onClick = onDismiss,
                         modifier = Modifier.semantics { contentDescription = closeCd },
@@ -110,7 +109,6 @@ fun DocumentViewer(
                         overflow = TextOverflow.MiddleEllipsis,
                         modifier = Modifier.weight(1f),
                     )
-
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     DocumentPages(file, opened, pager)

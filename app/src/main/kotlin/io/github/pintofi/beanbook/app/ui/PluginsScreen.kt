@@ -257,9 +257,6 @@ private fun PluginCard(
     val plugin = row.plugin
     val confirmRemoveCd = stringResource(R.string.plugins_remove_confirm_cd, plugin.name)
     val replaceChooseCd = stringResource(R.string.plugins_replace_choose_cd, plugin.name)
-    val replaceCd = stringResource(R.string.plugins_replace_cd, plugin.name)
-    val removeCd = stringResource(R.string.plugins_remove_cd, plugin.name)
-    val goBackCd = stringResource(R.string.plugins_goback_cd, plugin.name)
 
     Column {
         FolioSwitchRow(
@@ -341,20 +338,27 @@ private fun PluginCardMenu(row: PluginRow, onReplace: () -> Unit, onGoBack: () -
         stringResource(R.string.files_actions_for, name),
         listOfNotNull(
             MenuAction(
-                stringResource(R.string.replace_with_a_file), "Replace $name with a file",
-                Icons.Outlined.FileOpen, onClick = onReplace,
+                stringResource(R.string.replace_with_a_file),
+                stringResource(R.string.plugins_replace_cd, name),
+                Icons.Outlined.FileOpen,
+                onClick = onReplace,
             ),
             if (row.previous != null) {
                 MenuAction(
-                    stringResource(R.string.go_back_to_the_earlier_copy), "Go back to the earlier copy of $name",
-                    Icons.Outlined.History, onClick = onGoBack,
+                    stringResource(R.string.go_back_to_the_earlier_copy),
+                    stringResource(R.string.plugins_goback_cd, name),
+                    Icons.Outlined.History,
+                    onClick = onGoBack,
                 )
             } else {
                 null
             },
             MenuAction(
-                stringResource(R.string.remove), "Remove $name", Icons.Outlined.Delete,
-                removes = true, onClick = onRemove,
+                stringResource(R.string.remove),
+                stringResource(R.string.plugins_remove_cd, name),
+                Icons.Outlined.Delete,
+                removes = true,
+                onClick = onRemove,
             ),
         ),
     )

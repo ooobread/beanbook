@@ -456,14 +456,6 @@ fun DocumentsScreen(
                             }
                         }
                         val viewPathCd = stringResource(R.string.entry_detail_view_doc_cd, path)
-                        val sharePathCd = stringResource(R.string.entry_detail_share_doc_cd, path)
-                        val unfiled = !row.linked
-                        val filePathCd = stringResource(
-                            if (unfiled) R.string.docs_file_under_cd else R.string.docs_refile_under_cd,
-                            path,
-                        )
-                        val unlinkPathCd = stringResource(R.string.docs_unlink_cd, path)
-                        val deletePathCd = stringResource(R.string.docs_delete_file_cd, path)
                         androidx.compose.foundation.layout.FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -727,6 +719,13 @@ private fun DocumentMenu(
     var open by remember { mutableStateOf(false) }
     val path = row.path
     val more = stringResource(R.string.document_more_actions, path)
+    val sharePathCd = stringResource(R.string.entry_detail_share_doc_cd, path)
+    val filePathCd = stringResource(
+        if (row.linked) R.string.docs_refile_under_cd else R.string.docs_file_under_cd,
+        path,
+    )
+    val unlinkPathCd = stringResource(R.string.docs_unlink_cd, path)
+    val deletePathCd = stringResource(R.string.docs_delete_file_cd, path)
     val hasFile = row.status != DocumentStatus.MISSING
     val groups = if (hasFile) 2 else 1
     fun choose(action: () -> Unit) {
@@ -745,28 +744,28 @@ private fun DocumentMenu(
                     onClick = { choose(onShare) },
                     text = { Text(stringResource(R.string.share)) },
                     shape = MenuDefaults.leadingItemShape,
-                    modifier = Modifier.semantics { contentDescription = "Share $path" },
+                    modifier = Modifier.semantics { contentDescription = sharePathCd },
                 )
                 // "File" and "Refile" are different acts: one gives a document its first
                 // directive, the other moves the one it has.
                 DropdownMenuItem(
                     onClick = { choose(onRefile) },
-                    text = { Text(if (row.linked) "Refile" else "File") },
-                    shape = if (row.linked) MenuDefaults.middleItemShape else MenuDefaults.trailingItemShape,
-                    modifier = Modifier.semantics {
-                        contentDescription = if (row.linked) {
-                            "File $path under a different account"
-                        } else {
-                            "File $path under an account"
-                        }
+                    text = {
+                        Text(
+                            stringResource(
+                                if (row.linked) R.string.docs_refile_btn else R.string.docs_file_btn,
+                            ),
+                        )
                     },
+                    shape = if (row.linked) MenuDefaults.middleItemShape else MenuDefaults.trailingItemShape,
+                    modifier = Modifier.semantics { contentDescription = filePathCd },
                 )
                 if (row.linked) {
                     DropdownMenuItem(
                         onClick = { choose { onRemove(DocumentRemoval.UNLINK) } },
                         text = { Text(stringResource(R.string.unlink)) },
                         shape = MenuDefaults.trailingItemShape,
-                        modifier = Modifier.semantics { contentDescription = "Unlink $path from its entry" },
+                        modifier = Modifier.semantics { contentDescription = unlinkPathCd },
                     )
                 }
             }
@@ -777,7 +776,7 @@ private fun DocumentMenu(
                         onClick = { choose { onRemove(DocumentRemoval.DELETE_FILE) } },
                         text = { Text(stringResource(R.string.delete_file)) },
                         shape = MenuDefaults.standaloneItemShape,
-                        modifier = Modifier.semantics { contentDescription = "Delete the file $path" },
+                        modifier = Modifier.semantics { contentDescription = deletePathCd },
                     )
                 }
             }

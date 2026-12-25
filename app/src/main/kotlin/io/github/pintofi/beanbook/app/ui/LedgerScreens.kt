@@ -747,7 +747,6 @@ private fun JournalRow(
     }
     val longClickLabel = stringResource(if (selecting) R.string.journal_select_to_here else R.string.journal_select)
     val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val selectActionLabel = stringResource(R.string.journal_select_action)
     val descriptionText = entry.description.ifBlank { noDescriptionText() }
     val flagSpoken = if (mark == LedgerMark.PENDING || mark == LedgerMark.FLAGGED) {
         localizedFlag(entry.flag)
