@@ -407,7 +407,9 @@ fun FavaWebView(
     // Bumped when the page's renderer dies, which discards the WebView and builds a new one.
     val rebuilds = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
-    val onLoaded = androidx.compose.runtime.rememberUpdatedState { at: String ->
+    // Called through the State, not read out of it here: the WebView is built once and keeps
+    // what it was given, while `loaded` is a new state for every address.
+    val onLoaded = androidx.compose.runtime.rememberUpdatedState<(String) -> Unit> { at ->
         documentLoading = false
         loaded = true
         retained?.let {
@@ -415,7 +417,7 @@ fun FavaWebView(
             it.loaded = true
             it.currentUrl = at
         }
-    }.value
+    }
 
     androidx.compose.foundation.layout.Box(modifier) {
     androidx.compose.runtime.key(rebuilds.intValue) {
@@ -461,7 +463,7 @@ fun FavaWebView(
                         onExternalLink = onExternalLink,
                         httpAuth = httpAuth,
                         onLoadProblem = onLoadProblem,
-                        onPageLoaded = { onLoaded(it) },
+                        onPageLoaded = { onLoaded.value(it) },
                         themeScript = { currentTheme.value },
                         onUrlChanged = { retained?.currentUrl = it },
                         onPageBegan = { documentLoading = true },
@@ -558,9 +560,9 @@ fun FavaWebView(
 /**
  * What stands in front of a report that has not arrived.
  *
- * The app's own paper and its own rule, filling: the same mark the startup screen draws,
- * because this is the same kind of wait. It covers the WebView rather than replacing it, so
- * Fava is loading underneath the whole time and nothing is torn down when it finishes.
+ * The app's own paper and its page loader, the same as waiting for the ledger. It covers the WebView
+ * rather than replacing it, so Fava is loading underneath the whole time and nothing is torn down
+ * when it finishes.
  */
 @Composable
 private fun ReportLoading() {
@@ -570,9 +572,10 @@ private fun ReportLoading() {
             .background(androidx.compose.material3.MaterialTheme.colorScheme.background)
             .padding(horizontal = 20.dp, vertical = 32.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
     ) {
-        // Still when animations are off (LedgerProgressRule).
-        io.github.pintofi.beanbook.app.ui.LedgerProgressRule()
+        // Still when animations are off.
+        io.github.pintofi.beanbook.app.ui.PageLoadingIndicator()
         androidx.compose.material3.Text(
             stringResource(R.string.webview_drawing_report),
             style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,

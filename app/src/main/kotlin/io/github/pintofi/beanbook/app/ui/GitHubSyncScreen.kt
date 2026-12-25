@@ -17,8 +17,6 @@ import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -211,7 +209,7 @@ fun GitHubSyncScreen(modifier: Modifier = Modifier) {
                 ) { Text(stringResource(R.string.github_sync_disconnect_btn)) }
             },
             dismissButton = {
-                OutlinedButton(onClick = { confirmingDisconnect = false }) {
+                TonalButton(onClick = { confirmingDisconnect = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -295,7 +293,7 @@ private fun GitHubConfigForm(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Measure.snug)) {
-            OutlinedButton(
+            TonalButton(
                 onClick = onTest,
                 enabled = repoInput.isNotBlank() && !testing,
             ) {
@@ -308,7 +306,7 @@ private fun GitHubConfigForm(
                 Text(stringResource(R.string.github_sync_save_btn))
             }
             if (onCancel != null) {
-                OutlinedButton(onClick = onCancel) {
+                TonalButton(onClick = onCancel) {
                     Text(stringResource(R.string.cancel))
                 }
             }
@@ -341,10 +339,10 @@ private fun GitHubConnectedSummary(
             tone = FolioTone.ACCENT,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(Measure.snug)) {
-            OutlinedButton(onClick = onEdit) {
+            TonalButton(onClick = onEdit) {
                 Text(stringResource(R.string.github_sync_edit_btn))
             }
-            OutlinedButton(onClick = onDisconnect) {
+            TonalButton(onClick = onDisconnect) {
                 Text(stringResource(R.string.github_sync_disconnect_btn))
             }
         }
@@ -375,13 +373,13 @@ private fun GitHubConflictRow(
             horizontalArrangement = Arrangement.spacedBy(Measure.snug),
             verticalArrangement = Arrangement.spacedBy(Measure.tight),
         ) {
-            OutlinedButton(onClick = onViewDiff) {
+            TonalButton(onClick = onViewDiff) {
                 Text(stringResource(R.string.github_sync_view_diff))
             }
-            OutlinedButton(onClick = onKeepMine) {
+            TonalButton(onClick = onKeepMine) {
                 Text(stringResource(R.string.github_sync_keep_mine))
             }
-            OutlinedButton(onClick = onKeepTheirs) {
+            TonalButton(onClick = onKeepTheirs) {
                 Text(stringResource(R.string.github_sync_keep_theirs))
             }
         }

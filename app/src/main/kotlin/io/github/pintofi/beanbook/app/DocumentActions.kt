@@ -1,21 +1,24 @@
 package io.github.pintofi.beanbook.app
 
-import androidx.compose.ui.res.stringResource
-
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Intent
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.ui.unit.dp
-import java.io.File
 import android.net.Uri
-import io.github.pintofi.beanbook.core.domain.DirectiveDraft
-import java.time.LocalDate
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import io.github.pintofi.beanbook.app.diagnostics.orLog
 import io.github.pintofi.beanbook.app.documents.reviewActions
+import io.github.pintofi.beanbook.app.ui.TonalButton
+import io.github.pintofi.beanbook.app.ui.plainClip
+import io.github.pintofi.beanbook.core.domain.DirectiveDraft
+import java.io.File
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.lifecycle.lifecycleScope
 
 /**
  * What the app does with a document: file one, unlink one, hand one to another app.
@@ -419,7 +422,9 @@ internal fun MainActivity.shareDocument(app: BeancountApplication, projectId: St
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    runCatching { startActivity(Intent.createChooser(send, getString(R.string.share_document_chooser))) }
+    orLog("share a document") {
+        startActivity(Intent.createChooser(send, getString(R.string.share_document_chooser)))
+    }
 }
 
 
@@ -1025,7 +1030,7 @@ internal fun MainActivity.captureHandle(
 @androidx.compose.runtime.Composable
 internal fun MainActivity.diagnosticsUi(): io.github.pintofi.beanbook.app.ui.DiagnosticsUi {
     val diagnostics = io.github.pintofi.beanbook.app.diagnostics.Diagnostics
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboard.current
     return io.github.pintofi.beanbook.app.ui.DiagnosticsUi(
         // Read when the screen asks, not here: this is built at start-up, and the log grows
         // for as long as the app runs.
@@ -1036,7 +1041,9 @@ internal fun MainActivity.diagnosticsUi(): io.github.pintofi.beanbook.app.ui.Dia
             )
         },
         onCopy = {
-            clipboard.setText(androidx.compose.ui.text.AnnotatedString(diagnostics.report()))
+            lifecycleScope.launch {
+                clipboard.setClipEntry(plainClip(diagnostics.report()))
+            }
             // Android 13 and later shows its own "Copied" confirmation, so the app's would say it twice.
             if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.S_V2) {
                 saveMessage = getString(R.string.diagnostics_report_copied)
@@ -1048,13 +1055,17 @@ internal fun MainActivity.diagnosticsUi(): io.github.pintofi.beanbook.app.ui.Dia
         message = saveMessage,
         readSystem = { diagnostics.systemLines() },
         onCopyLine = { line ->
-            clipboard.setText(androidx.compose.ui.text.AnnotatedString(line))
+            lifecycleScope.launch {
+                clipboard.setClipEntry(plainClip(line))
+            }
             if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.S_V2) {
                 saveMessage = getString(R.string.diagnostics_line_copied)
             }
         },
         onCopyLines = { text ->
-            clipboard.setText(androidx.compose.ui.text.AnnotatedString(text))
+            lifecycleScope.launch {
+                clipboard.setClipEntry(plainClip(text))
+            }
             if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.S_V2) {
                 saveMessage = getString(R.string.diagnostics_lines_copied)
             }
@@ -1139,6 +1150,7 @@ internal fun MainActivity.FollowDiskChanges(app: BeancountApplication, activeId:
 internal fun MainActivity.LedgerEditDialog() {
     val edit = pendingLedgerEdit ?: return
     androidx.compose.material3.AlertDialog(
+        modifier = Modifier.clearFocusOnBlankTap(),
         onDismissRequest = { pendingLedgerEdit = null },
         title = {
             androidx.compose.material3.Text(stringResource(R.string.ledger_edit_add_line_title, edit.file))
@@ -1162,11 +1174,13 @@ internal fun MainActivity.LedgerEditDialog() {
                     pendingLedgerEdit = null
                     run()
                 },
+                shapes = ButtonDefaults.shapes(),
             ) { androidx.compose.material3.Text(stringResource(R.string.add_the_line)) }
         },
         dismissButton = {
-            OutlinedButton(
+            TonalButton(
                 onClick = { pendingLedgerEdit = null },
+                shapes = ButtonDefaults.shapes(),
             ) { androidx.compose.material3.Text(stringResource(R.string.cancel)) }
         },
     )

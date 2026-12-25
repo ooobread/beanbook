@@ -1,5 +1,6 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.bestEffort
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -273,11 +274,11 @@ class ProjectWriter(
     ): WriteResult {
         if (changes.isEmpty()) return WriteResult.Refused("nothing to write")
         return lock.withLock {
-            runCatching { onWriting(true) }
+            bestEffort { onWriting(true) }
             try {
                 applyBatchLocked(projectId, changes, operation, policy)
             } finally {
-                runCatching { onWriting(false) }
+                bestEffort { onWriting(false) }
             }
         }.also { result ->
             val outcome = when (result) {
@@ -286,7 +287,7 @@ class ProjectWriter(
                 is WriteResult.RolledBack -> "RolledBack: ${result.reason}"
                 is WriteResult.Refused -> "Refused: ${result.reason}"
             }
-            runCatching { observer("batch ${changes.size} file(s) op=$operation -> $outcome") }
+            bestEffort { observer("batch ${changes.size} file(s) op=$operation -> $outcome") }
         }
     }
 
@@ -321,7 +322,7 @@ class ProjectWriter(
             is WriteResult.RolledBack -> "RolledBack: ${result.reason}"
             is WriteResult.Refused -> "Refused: ${result.reason}"
         }
-        runCatching { observer("write ${file.name} op=$operation -> $outcome") }
+        bestEffort { observer("write ${file.name} op=$operation -> $outcome") }
     }
 
     private suspend fun write(
@@ -332,11 +333,11 @@ class ProjectWriter(
         operation: String,
         policy: ErrorPolicy,
     ): WriteResult = lock.withLock {
-        runCatching { onWriting(true) }
+        bestEffort { onWriting(true) }
         try {
             writeLocked(projectId, file, newContent, expectedSha, operation, policy)
         } finally {
-            runCatching { onWriting(false) }
+            bestEffort { onWriting(false) }
         }
     }
 
@@ -431,7 +432,7 @@ class ProjectWriter(
             val errors = validation.getOrElse { failure ->
                 if (failure is LedgerUnavailable && policy == ErrorPolicy.KEEP_AND_REPORT) {
                     journal.commit(record)
-                    runCatching { onCommitted(projectId, operation) }
+                    bestEffort { onCommitted(projectId, operation) }
                     return WriteResult.Committed(
                         txnId = record.txnId,
                         warnings = listOf(
@@ -471,7 +472,7 @@ class ProjectWriter(
 
             journal.commit(record)
             journal.prune(projectId, undoDepth)
-            runCatching { onCommitted(projectId, operation) }
+            bestEffort { onCommitted(projectId, operation) }
             WriteResult.Committed(record.txnId, warnings = errors)
         } catch (io: IOException) {
             journal.restoreSnapshot(record)
@@ -582,7 +583,7 @@ class ProjectWriter(
                     // "we could not confirm this is safe" is not a reason to keep it.
                     return if (policy == ErrorPolicy.KEEP_AND_REPORT) {
                         journal.commit(record)
-                        runCatching { onCommitted(projectId, operation) }
+                        bestEffort { onCommitted(projectId, operation) }
                         WriteResult.Committed(
                             txnId = record.txnId,
                             warnings = listOf(
@@ -634,7 +635,7 @@ class ProjectWriter(
             // Only now is it safe to report success (invariant 2).
             journal.commit(record)
             journal.prune(projectId, undoDepth)
-            runCatching { onCommitted(projectId, operation) }
+            bestEffort { onCommitted(projectId, operation) }
             WriteResult.Committed(record.txnId, warnings = errors)
         } catch (io: IOException) {
             journal.restoreSnapshot(record)
@@ -692,7 +693,7 @@ class ProjectWriter(
             } else {
                 journal.markRolledBack(last)
                 journal.commit(record)
-                runCatching { onCommitted(projectId, "undo:${last.operation}") }
+                bestEffort { onCommitted(projectId, "undo:${last.operation}") }
                 WriteResult.Committed(record.txnId, validation.getOrDefault(emptyList()))
             }
         }
@@ -747,7 +748,7 @@ class ProjectWriter(
     /** Removes [file] and syncs the directory, so the removal is as durable as a rename is. */
     private fun deleteDurably(file: File) {
         if (!file.delete()) throw IOException("could not delete ${file.name}")
-        runCatching {
+        bestEffort {
             file.parentFile?.let { parent ->
                 FileChannel.open(parent.toPath(), StandardOpenOption.READ).use { it.force(true) }
             }
@@ -776,7 +777,7 @@ class ProjectWriter(
         // swallowed it -- the call had never once synced anything while the comment above it
         // claimed durability. Best-effort is still right (some filesystems refuse), but it
         // has to be able to succeed.
-        runCatching {
+        bestEffort {
             file.parentFile?.let { parent ->
                 FileChannel.open(parent.toPath(), StandardOpenOption.READ).use { it.force(true) }
             }

@@ -1,20 +1,18 @@
 package io.github.pintofi.beanbook.app.ui
 
-import io.github.pintofi.beanbook.app.R
-
-import androidx.compose.ui.res.stringResource
-
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,25 +22,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.pintofi.beanbook.app.BeancountApplication
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.clearFocusOnBlankTap
 import io.github.pintofi.beanbook.app.sharing.ShareAccess
 import io.github.pintofi.beanbook.app.sharing.SharingStatus
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.RadioButton
-import androidx.compose.ui.semantics.Role
-import io.github.pintofi.beanbook.app.ui.theme.LedgerType
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Key
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -112,21 +103,8 @@ fun SharingScreen(modifier: Modifier = Modifier) {
         // While sharing, the address is the subject of the page: large, selectable, first.
         (status as? SharingStatus.On)?.let { current ->
             FolioHeading(stringResource(R.string.sharing_open_address_heading))
-            FolioGroup {
-                item {
-                    FolioBody {
-                        SelectionContainer {
-                            Text(
-                                current.address,
-                                style = LedgerType.figure.copy(
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Start,
-                                ),
-                            )
-                        }
-                        StatusLine(stringResource(R.string.sharing_active_status))
-                    }
-                }
-            }
+            AddressHero(current.address)
+            StatusLine(stringResource(R.string.sharing_active_status))
         }
 
         val changeSigninCd = stringResource(R.string.sharing_change_signin_cd)
@@ -141,6 +119,7 @@ fun SharingScreen(modifier: Modifier = Modifier) {
                             label = { Text(stringResource(R.string.username)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text(stringResource(R.string.hint_username)) },
                         )
                         PasswordField(
                             value = password,
@@ -165,6 +144,7 @@ fun SharingScreen(modifier: Modifier = Modifier) {
                             },
                             enabled = !saving && username.isNotBlank() && password.length >= MIN_PASSWORD,
                             modifier = Modifier.fillMaxWidth(),
+                            shapes = ButtonDefaults.shapes(),
                         ) {
                             Text(
                                 stringResource(
@@ -173,7 +153,10 @@ fun SharingScreen(modifier: Modifier = Modifier) {
                             )
                         }
                         if (savedName != null) {
-                            OutlinedButton(onClick = { editing = false; password = "" }) { Text(
+                            TonalButton(
+                                onClick = { editing = false; password = "" },
+                                shapes = ButtonDefaults.shapes(),
+                            ) { Text(
                                 stringResource(R.string.cancel),
                             ) }
                         }
@@ -184,12 +167,13 @@ fun SharingScreen(modifier: Modifier = Modifier) {
                         detail = stringResource(R.string.sharing_password_kept),
                         icon = Icons.Outlined.Key,
                     ) {
-                        OutlinedButton(
+                        TonalButton(
                             onClick = {
                                 sharing.stop()
                                 editing = true
                             },
                             modifier = Modifier.semantics { contentDescription = changeSigninCd },
+                            shapes = ButtonDefaults.shapes(),
                         ) { Text(stringResource(R.string.change)) }
                     }
                 }
@@ -198,9 +182,9 @@ fun SharingScreen(modifier: Modifier = Modifier) {
 
         if (status is SharingStatus.Off || status is SharingStatus.Failed) {
             FolioHeading(stringResource(R.string.sharing_access_heading))
-            FolioGroup {
+            FolioGroup(Modifier.selectableGroup()) {
                 item {
-                    AccessChoice(
+                    FolioRadioRow(
                         selected = access == ShareAccess.READ_ONLY,
                         title = stringResource(R.string.read_only),
                         detail = stringResource(R.string.sharing_read_only_detail),
@@ -208,7 +192,7 @@ fun SharingScreen(modifier: Modifier = Modifier) {
                     )
                 }
                 item {
-                    AccessChoice(
+                    FolioRadioRow(
                         selected = access == ShareAccess.CAN_EDIT,
                         title = stringResource(R.string.can_edit),
                         detail = stringResource(R.string.sharing_can_edit_detail),
@@ -219,9 +203,10 @@ fun SharingScreen(modifier: Modifier = Modifier) {
         }
 
         when (val current = status) {
-            is SharingStatus.On -> OutlinedButton(
+            is SharingStatus.On -> TonalButton(
                 onClick = { sharing.stop() },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.stop_sharing)) }
             SharingStatus.Starting ->
                 StatusLine(
@@ -234,53 +219,41 @@ fun SharingScreen(modifier: Modifier = Modifier) {
                     onClick = { start() },
                     enabled = !editing,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text(stringResource(R.string.try_again)) }
             }
             SharingStatus.Off -> Button(
                 onClick = { start() },
                 enabled = !editing,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(top = 4.dp),
+                shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.start_sharing)) }
         }
     }
     }
     if (confirmEdit) {
         AlertDialog(
+            modifier = Modifier.clearFocusOnBlankTap(),
             onDismissRequest = { confirmEdit = false },
             title = { Text(stringResource(R.string.allow_editing_from_another_device)) },
             text = {
                 Text(stringResource(R.string.sharing_edit_warning))
             },
             confirmButton = {
-                Button(onClick = { confirmEdit = false; sharing.start(ShareAccess.CAN_EDIT) }) {
+                Button(
+                    onClick = { confirmEdit = false; sharing.start(ShareAccess.CAN_EDIT) },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
                     Text(stringResource(R.string.allow_editing))
                 }
             },
-            dismissButton = { OutlinedButton(onClick = { confirmEdit = false }) { Text(
+            dismissButton = { TonalButton(
+                onClick = { confirmEdit = false },
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(
                 stringResource(R.string.cancel),
             ) } },
         )
-    }
-}
-
-@Composable
-private fun AccessChoice(selected: Boolean, title: String, detail: String, onSelect: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
-            .padding(horizontal = Measure.tight, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Column {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                detail,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }
 

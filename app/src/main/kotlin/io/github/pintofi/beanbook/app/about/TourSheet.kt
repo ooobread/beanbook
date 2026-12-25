@@ -19,17 +19,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,8 +52,12 @@ import io.github.pintofi.beanbook.app.BeancountApplication
 import io.github.pintofi.beanbook.app.MoreSection
 import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.Surface
+import io.github.pintofi.beanbook.app.clearFocusOnBlankTap
+import io.github.pintofi.beanbook.app.diagnostics.orLog
 import io.github.pintofi.beanbook.app.iconFor
 import io.github.pintofi.beanbook.app.labelRes
+import io.github.pintofi.beanbook.app.ui.TonalButton
+import io.github.pintofi.beanbook.app.ui.rememberFullSheetState
 import io.github.pintofi.beanbook.app.ui.theme.BeanbookShape
 import io.github.pintofi.beanbook.app.ui.theme.LocalMotionEnabled
 import io.github.pintofi.beanbook.app.ui.theme.Measure
@@ -109,7 +112,7 @@ private fun rows(page: TourPage, expert: Boolean): List<TourRow> = when (page) {
     TourPage.APP -> listOf(
         more(MoreSection.APPEARANCE, R.string.tour_appearance),
         more(MoreSection.DIAGNOSTICS, R.string.tour_diagnostics),
-        TourRow(Icons.Filled.HelpOutline, R.string.help, R.string.tour_help),
+        TourRow(Icons.AutoMirrored.Filled.HelpOutline, R.string.help, R.string.tour_help),
     )
     TourPage.END -> listOf(TourRow(Icons.Filled.Lock, null, R.string.tour_end))
 }
@@ -167,8 +170,9 @@ internal fun TourSheet(onClose: () -> Unit) {
     val animate = LocalMotionEnabled.current
     val title = stringResource(R.string.tour_title)
     ModalBottomSheet(
+        modifier = Modifier.clearFocusOnBlankTap(),
         onDismissRequest = onClose,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberFullSheetState(),
         shape = BeanbookShape.sheet,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
@@ -208,14 +212,18 @@ internal fun TourSheet(onClose: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(Measure.snug),
                 verticalArrangement = Arrangement.spacedBy(Measure.snug),
             ) {
-                OutlinedButton(
+                TonalButton(
                     onClick = onClose,
                     modifier = Modifier.semantics { contentDescription = skipDescription },
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text(stringResource(R.string.tour_skip)) }
                 if (index > 0) {
-                    OutlinedButton(onClick = { index-- }) { Text(stringResource(R.string.tour_previous)) }
+                    TonalButton(
+                        onClick = { index-- },
+                        shapes = ButtonDefaults.shapes(),
+                    ) { Text(stringResource(R.string.tour_previous)) }
                 }
-                Button(onClick = { if (last) onClose() else index++ }) {
+                Button(onClick = { if (last) onClose() else index++ }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(if (last) R.string.done else R.string.tour_next))
                 }
             }
@@ -236,7 +244,7 @@ internal fun TourHost(): Boolean {
     if (open) {
         shown = true
         TourSheet(onClose = {
-            runCatching { app.tourRecord.markSeen() }
+            orLog("record that the tour was shown") { app.tourRecord.markSeen() }
             open = false
             // The notification question was held back while the tour was due.
             (context as? io.github.pintofi.beanbook.app.MainActivity)?.askForNotifications()

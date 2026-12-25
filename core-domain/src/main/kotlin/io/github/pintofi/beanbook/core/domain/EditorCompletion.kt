@@ -28,8 +28,8 @@ object EditorCompletion {
 
     private const val NAME = """[A-Za-z0-9\-_/.]*"""
     private const val DATE = """\d{4}-\d{2}-\d{2}"""
-    private const val NON_ASCII = """\x{80}-\x{10FFFF}"""
-    private const val ACCOUNT = """[A-Z$NON_ASCII][A-Za-z0-9\-$NON_ASCII]*(?::[A-Za-z0-9\-$NON_ASCII]+)+"""
+    // Beancount's own account rule, with its group made non-capturing so the group numbers below stand.
+    private val ACCOUNT = BeancountText.ACCOUNT.pattern.replace("(", "(?:")
     private const val CCY = """[A-Z][A-Z0-9'._\-]*"""
 
     private val TAG = Regex("#($NAME)$")

@@ -1,15 +1,14 @@
 package io.github.pintofi.beanbook.app.ui
 
-import io.github.pintofi.beanbook.app.R
-
-import androidx.compose.ui.res.stringResource
-
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.clearFocusOnBlankTap
 
 /**
  * A removal that names what goes before it goes.
@@ -27,6 +26,7 @@ internal fun ConfirmRemoval(
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
+        modifier = Modifier.clearFocusOnBlankTap(),
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(body) },
@@ -37,8 +37,12 @@ internal fun ConfirmRemoval(
                     onConfirm()
                 },
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                shapes = ButtonDefaults.shapes(),
             ) { Text(action) }
         },
-        dismissButton = { OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.keep_it)) } },
+        dismissButton = { TonalButton(
+            onClick = onDismiss,
+            shapes = ButtonDefaults.shapes(),
+        ) { Text(stringResource(R.string.keep_it)) } },
     )
 }

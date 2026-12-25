@@ -2,6 +2,7 @@ package io.github.pintofi.beanbook.app
 
 import android.content.Context
 import io.github.pintofi.beanbook.app.diagnostics.Diagnostics
+import io.github.pintofi.beanbook.core.domain.bestEffort
 
 private const val GENERIC = "something went wrong. Details are in Diagnostics"
 private const val LONGEST = 160
@@ -20,7 +21,7 @@ internal fun Throwable.plainReason(context: Context): String =
     plainReasonOr(context.getString(R.string.plain_reason_generic))
 
 private fun Throwable.plainReasonOr(fallback: String): String {
-    runCatching { Diagnostics.w("failure", "shown to the user: $this", this) }
+    bestEffort { Diagnostics.w("failure", "shown to the user: $this", this) }
     val text = message?.trim()?.removeSuffix(".").orEmpty()
     val ours = this is IllegalArgumentException || this is IllegalStateException ||
         this::class.java.name.startsWith("io.github.pintofi.beanbook")

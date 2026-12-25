@@ -2,16 +2,14 @@ package io.github.pintofi.beanbook.app
 
 import androidx.compose.ui.res.stringResource
 
-import io.github.pintofi.beanbook.app.ui.AppDataUi
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.pintofi.beanbook.core.domain.filteredBy
@@ -27,22 +25,17 @@ import io.github.pintofi.beanbook.core.domain.JournalEntry
 import io.github.pintofi.beanbook.app.ui.HomeScreen
 import io.github.pintofi.beanbook.app.ui.BalancesScreen
 import io.github.pintofi.beanbook.app.ui.JournalScreen
-import io.github.pintofi.beanbook.app.ui.ReportsPane
-import io.github.pintofi.beanbook.app.ui.EditableFile
+import io.github.pintofi.beanbook.app.ui.LedgerRefreshIndicator
 import io.github.pintofi.beanbook.app.ui.ProjectPickerScreen
 import io.github.pintofi.beanbook.app.ui.RawEditorScreen
 import io.github.pintofi.beanbook.app.ui.BackupScreen
 import io.github.pintofi.beanbook.app.ui.EditAccountDetails
-import io.github.pintofi.beanbook.app.ui.ScheduleEncryption
 import io.github.pintofi.beanbook.app.ui.MirrorScreen
 import io.github.pintofi.beanbook.app.ui.AppearanceScreen
 import io.github.pintofi.beanbook.app.ui.PluginsScreen
 import io.github.pintofi.beanbook.app.ui.RemoteScreen
-import io.github.pintofi.beanbook.core.data.MirrorAction
 import io.github.pintofi.beanbook.app.ui.DocumentCaptureHandle
 import io.github.pintofi.beanbook.app.ui.DocumentsScreen
-import io.github.pintofi.beanbook.core.data.RestoreStaged
-import io.github.pintofi.beanbook.core.domain.CapturedPages
 import io.github.pintofi.beanbook.core.domain.DirectiveDraft
 import io.github.pintofi.beanbook.core.domain.DocumentRow
 import java.io.File as JavaFile
@@ -56,7 +49,14 @@ import io.github.pintofi.beanbook.app.web.installSessionToken
 import io.github.pintofi.beanbook.core.domain.LedgerSnapshot
 import io.github.pintofi.beanbook.core.engine.EngineStatus
 import io.github.pintofi.beanbook.core.engine.OriginAllowlist
-import io.github.pintofi.beanbook.core.engine.ReportPath
+/** Where a page can send the reader: another destination, or one Journal entry held as its [entryId]. */
+internal class PageNavigation(
+    val onSelectSurface: (Surface) -> Unit = {},
+    val openEntry: String? = null,
+    val onOpenEntry: (String?) -> Unit = {},
+    val onAdd: () -> Unit = {},
+)
+
 // What each destination renders. Split out of MainActivity.kt; see LedgerApp.kt.
 @Composable
 internal fun SurfaceContent(
@@ -75,8 +75,8 @@ internal fun SurfaceContent(
     remote: io.github.pintofi.beanbook.app.ui.RemoteUi,
     moreSection: MoreSection?,
     onMoreSection: (MoreSection?) -> Unit,
-    /** Moving to another destination from inside one, which is what Home's rows do. */
-    onSelectSurface: (Surface) -> Unit = {},
+    /** Moving on from inside a page: to another destination, or to one entry. */
+    navigation: PageNavigation = PageNavigation(),
     twoPane: Boolean,
     themeChoice: io.github.pintofi.beanbook.app.ui.theme.ThemeChoice,
     dynamicColour: Boolean,
@@ -137,7 +137,10 @@ internal fun SurfaceContent(
     val filter = filterState.filter
     // Fava's own filter runs in the engine; it is asked again whenever the ledger or the expression
     // changes, and a stale answer is refused by `filteredBy` rather than shown.
-    androidx.compose.runtime.LaunchedEffect(ledger, filter.view) { filterState.resolve() }
+    androidx.compose.runtime.LaunchedEffect(ledger, filter.view) {
+        filterState.whole = ledger
+        filterState.resolve()
+    }
     val answer = filterState.answer
     val shown = remember(ledger, filter, answer) { ledger?.filteredBy(filter, answer) }
     // The tags and links the ledger has, whatever is filtered, so the filter sheet can offer them.
@@ -164,9 +167,10 @@ internal fun SurfaceContent(
                 }
                 HomeScreen(
                     header = {
+                        io.github.pintofi.beanbook.app.ui.CapturedEntriesHost()
                         io.github.pintofi.beanbook.app.ui.DueEntriesHost()
                         // The tour first, then what's new; the support notice, if it is due, waits for the next launch.
-                        if (!io.github.pintofi.beanbook.app.about.TourHost() &&
+                        if (!LocalPeeked.current && !io.github.pintofi.beanbook.app.about.TourHost() &&
                             !io.github.pintofi.beanbook.app.about.WhatsNewHost()
                         ) {
                             io.github.pintofi.beanbook.app.about.SupportNoticeHost()
@@ -186,26 +190,33 @@ internal fun SurfaceContent(
                     },
                     mirrorConflicts = mirror.conflicts.size,
                     githubConflicts = githubConflicts.size,
-                    onOpenJournal = { onSelectSurface(Surface.JOURNAL) },
-                    onOpenBalances = { onSelectSurface(Surface.BALANCES) },
-                    onOpenEntry = { onSelectSurface(Surface.JOURNAL) },
+                    onOpenJournal = { navigation.onSelectSurface(Surface.JOURNAL) },
+                    onOpenBalances = { navigation.onSelectSurface(Surface.BALANCES) },
+                    onOpenEntry = {
+                        navigation.onSelectSurface(Surface.JOURNAL)
+                        navigation.onOpenEntry(entryId(it))
+                    },
+                    onOpenLedgers = {
+                        navigation.onSelectSurface(Surface.MORE)
+                        onMoreSection(MoreSection.PROJECTS)
+                    },
                     onOpenDocuments = {
                         // Home only offers this for a document with a problem to fix (not
                         // linked, or its file gone), and that is done in Organize.
                         documentsTabState.tab = io.github.pintofi.beanbook.app.ui.DocumentsMode.ORGANIZE
-                        onSelectSurface(Surface.MORE)
+                        navigation.onSelectSurface(Surface.MORE)
                         onMoreSection(MoreSection.DOCUMENTS)
                     },
                     onOpenPlugins = {
-                        onSelectSurface(Surface.MORE)
+                        navigation.onSelectSurface(Surface.MORE)
                         onMoreSection(MoreSection.PLUGINS)
                     },
                     onOpenMirror = {
-                        onSelectSurface(Surface.MORE)
+                        navigation.onSelectSurface(Surface.MORE)
                         onMoreSection(MoreSection.MIRROR)
                     },
                     onOpenGitHubSync = {
-                        onSelectSurface(Surface.MORE)
+                        navigation.onSelectSurface(Surface.MORE)
                         onMoreSection(MoreSection.GITHUB_SYNC)
                     },
                 )
@@ -359,6 +370,7 @@ QuickAddScreen(
                             twoPane = twoPane,
                             folder = editor.folder,
                             onShowFolder = editor.onShowFolder,
+                actions = editor.filesActions,
                             state = editor.state,
                             errors = ledger?.errors.orEmpty(),
                             message = editor.message,
@@ -539,28 +551,37 @@ QuickAddScreen(
                 if (ledger == null) {
                     LoadingOrError(engineStatus, Modifier.padding(padding), onRetry = onEngineRetry)
                 } else if (selected == Surface.JOURNAL) {
-                    // The open entry lives here rather than in LedgerApp: it means nothing
-                    // unless the Journal is showing, and its Back behaviour belongs with it.
-                    var openEntry by remember { mutableStateOf<JournalEntry?>(null) }
-                    BackHandler(enabled = openEntry != null) { openEntry = null }
-
-                    val entry = openEntry
-                    if (entry == null) {
-                        Refreshable(refreshing, onRefresh) {
-                            JournalScreen(
-                                shown ?: ledger,
-                                Modifier.padding(padding),
-                                onOpenEntry = { openEntry = it },
-                                onDeleteEntries = onDeleteEntries,
-                            )
-                        }
-                    } else {
+                    val entry = remember(ledger.journal, navigation.openEntry) {
+                        navigation.openEntry?.let { id -> ledger.journal.firstOrNull { entryId(it) == id } }
+                    }
+                    // The list keeps its place while an entry is open over it.
+                    val list = rememberSaveableStateHolder()
+                    io.github.pintofi.beanbook.app.ui.ListAndPage(
+                        twoPane = twoPane,
+                        open = entry,
+                        onBack = { navigation.onOpenEntry(null) },
+                        key = { entryId(it) },
+                        list = {
+                            list.SaveableStateProvider("journal") {
+                                Refreshable(refreshing, onRefresh) {
+                                    JournalScreen(
+                                        shown ?: ledger,
+                                        Modifier.padding(padding),
+                                        onOpenEntry = { navigation.onOpenEntry(entryId(it)) },
+                                        onDeleteEntries = onDeleteEntries,
+                                        openId = navigation.openEntry.takeIf { twoPane },
+                                        onAdd = navigation.onAdd,
+                                    )
+                                }
+                            }
+                        },
+                    ) { entry ->
                         EntryDetailScreen(
                             entry = entry,
-                            onClone = { onEnterAgain(entry); openEntry = null },
-                            onClose = { openEntry = null },
-                            onEdit = { onEditEntry(entry); openEntry = null },
-                            onDelete = { onDeleteEntry(entry); openEntry = null },
+                            onClone = { onEnterAgain(entry); navigation.onOpenEntry(null) },
+                            onClose = { navigation.onOpenEntry(null) },
+                            onEdit = { onEditEntry(entry); navigation.onOpenEntry(null) },
+                            onDelete = { onDeleteEntry(entry); navigation.onOpenEntry(null) },
                             onOpenDocument = documentsUi.onShare,
                             fileForDocument = documentsUi.fileFor,
                             format = ledger.format,
@@ -618,10 +639,6 @@ QuickAddScreen(
                             token
                         }
                     }
-                    // Starts at the ledger's own index so Fava serves whatever the file's
-                    // default-page option asks for; picking a report from the list overrides
-                    // it from then on.
-                    var report by remember { mutableStateOf(ReportPath.LEDGER_DEFAULT) }
                     // Kept by the app, so returning to Reports finds the report that was open
                     // rather than starting Fava again. Back first returns to the page the
                     // ledger opens on -- its `default-page` Fava option -- then leaves Reports.
@@ -629,34 +646,19 @@ QuickAddScreen(
                     BackHandler(enabled = page?.awayFromLanding == true) {
                         page?.landing?.let { page.load(it) }
                     }
-                    val web: @Composable () -> Unit = {
-                        FavaWebView(
-                            retained = page,
-                            url = "${serving.origin}/${serving.ledgerSlug}/${report.path}"
-                                .trimEnd('/') + "/",
-                            allowlist = OriginAllowlist(setOf(serving.origin)),
-                            modifier = Modifier.fillMaxSize(),
-                            debuggingAllowed = debuggingAllowed,
-                            onExternalLink = onOpenExternally,
-                            // The local server stopped answering: its process is gone. A new
-                            // one is started instead of leaving the browser's error page up.
-                            onLoadProblem = { onEngineUnreachable() },
-                        )
-                    }
-                    if (twoPane) {
-                        // docs/ux.md section 7: on an expanded window the Fava WebView gets the wider
-                        // pane, with the report list beside it.
-                        ReportsPane(
-                            selected = report,
-                            onSelect = { report = it },
-                            modifier = Modifier.fillMaxSize().padding(padding),
-                            report = web,
-                        )
-                    } else {
-                        androidx.compose.foundation.layout.Box(
-                            Modifier.fillMaxSize().padding(padding),
-                        ) { web() }
-                    }
+                    // The ledger's own index, which Fava answers with the file's `default-page`. Its
+                    // own menu is how to reach the other reports, at every width.
+                    FavaWebView(
+                        retained = page,
+                        url = "${serving.origin}/${serving.ledgerSlug}/",
+                        allowlist = OriginAllowlist(setOf(serving.origin)),
+                        modifier = Modifier.fillMaxSize().padding(padding),
+                        debuggingAllowed = debuggingAllowed,
+                        onExternalLink = onOpenExternally,
+                        // The local server stopped answering: its process is gone. A new
+                        // one is started instead of leaving the browser's error page up.
+                        onLoadProblem = { onEngineUnreachable() },
+                    )
                 }
             }
         }
@@ -686,10 +688,13 @@ private fun Refreshable(
     onRefresh: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = onRefresh,
         modifier = Modifier.fillMaxSize(),
+        state = pull,
+        indicator = { LedgerRefreshIndicator(pull, refreshing) },
     ) {
         content()
     }

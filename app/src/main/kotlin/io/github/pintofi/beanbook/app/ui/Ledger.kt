@@ -1,10 +1,6 @@
 package io.github.pintofi.beanbook.app.ui
 
-import io.github.pintofi.beanbook.app.R
 
-import androidx.compose.ui.res.stringResource
-
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -30,16 +26,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.ui.theme.BeanbookShape
 import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme
 import io.github.pintofi.beanbook.app.ui.theme.LedgerType
@@ -91,9 +91,12 @@ fun RuledColumn(
             // exactly as tall as whatever it is ruling, without measuring the column twice,
             // and the same composable works around a lazy list where intrinsics do not.
             .drawBehind {
+                // On the side the content is padded from, which is the right in a right-to-left layout.
+                val width = ruleWidth.toPx()
                 drawRect(
                     color = colour,
-                    size = Size(width = ruleWidth.toPx(), height = size.height * extent),
+                    topLeft = Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f, 0f),
+                    size = Size(width = width, height = size.height * extent),
                 )
             }
             .padding(start = ruleWidth + gap),
@@ -276,6 +279,9 @@ fun KeyFigure(
     colour: Color = MaterialTheme.colorScheme.onSurface,
     /** Roll the digits in from zero and draw the total rule, once. */
     introduce: Boolean = false,
+    /** The label and the total rule, when the figure sits on a filled surface. */
+    labelColour: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    ruleColour: Color = BeancountTheme.ledger.rule,
 ) {
     Column(
         modifier = modifier.semantics { contentDescription = "$label: $value" },
@@ -283,7 +289,6 @@ fun KeyFigure(
     ) {
         // The figure a screen is about is a total, so it is double-ruled the way a bookkeeper
         // closes a column, and its digits roll when it changes.
-        val rule = BeancountTheme.ledger.rule
         val ruleDrawn = rememberRuleProgress(drawIn = introduce)
         RollingFigure(
             text = value,
@@ -292,12 +297,12 @@ fun KeyFigure(
             ),
             color = colour,
             rollInFrom = if (introduce) zeroed(value) else null,
-            modifier = if (emphasis) Modifier.totalRule(rule, ruleDrawn) else Modifier,
+            modifier = if (emphasis) Modifier.totalRule(ruleColour, ruleDrawn) else Modifier,
         )
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = labelColour,
         )
     }
 }
@@ -385,7 +390,7 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         art?.let {
-            EmptyIllustration(it)
+            ShapedGround { EmptyIllustration(it) }
             Spacer(Modifier.height(Measure.gap))
         }
         // Emphasized: the heading is the instruction, and the line under it the detail.

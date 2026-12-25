@@ -1,17 +1,13 @@
 package io.github.pintofi.beanbook.app.ui
 
-import io.github.pintofi.beanbook.app.R
-
-import androidx.compose.ui.res.stringResource
-
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -19,17 +15,14 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,12 +31,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.clearFocusOnBlankTap
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.core.domain.EntryTemplate
 import io.github.pintofi.beanbook.core.domain.Reminders
@@ -73,11 +68,12 @@ internal fun TemplatePicker(
     val ordered = remember(templates) { templates.sortedBy { it.name.lowercase() } }
     var open by rememberSaveable { mutableStateOf(false) }
     val templatesBtnCd = stringResource(R.string.templates_btn_cd, ordered.size)
-    OutlinedButton(
+    TonalButton(
         onClick = { open = true },
         modifier = modifier.semantics {
             contentDescription = templatesBtnCd
         },
+        shapes = ButtonDefaults.shapes(),
     ) { Text(stringResource(R.string.templates_btn, ordered.size)) }
     if (open) {
         TemplateSheet(
@@ -102,7 +98,7 @@ private fun TemplateSheet(
     onDelete: (String) -> Unit,
     onClose: () -> Unit,
 ) {
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheet = rememberFullSheetState()
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     val editing = remember { TemplateEditing() }
@@ -110,7 +106,7 @@ private fun TemplateSheet(
         val words = query.trim().split(' ').filter { it.isNotBlank() }
         templates.filter { template -> words.all { template.searchText().contains(it, ignoreCase = true) } }
     }
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet) {
+    ModalBottomSheet(modifier = Modifier.clearFocusOnBlankTap(), onDismissRequest = onClose, sheetState = sheet) {
         val searchTemplatesCd = stringResource(R.string.templates_search_cd)
         val startTemplateCd = stringResource(R.string.templates_start_from_cd)
         Column(modifier = Modifier.padding(horizontal = Measure.gutter)) {
@@ -137,18 +133,20 @@ private fun TemplateSheet(
                     modifier = Modifier.padding(vertical = Measure.indent),
                 )
             }
-            LazyColumn(modifier = Modifier.heightIn(max = 480.dp)) {
-                items(shown, key = { it.name }) { template ->
-                    ListItem(
-                        headlineContent = { Text(template.name) },
-                        supportingContent = templateDetail(template, "\n")?.let { hint -> { Text(hint) } },
-                        trailingContent = { TemplateActionButtons(template, editing) },
-                        modifier = Modifier
-                            .clickable(role = Role.Button, onClickLabel = startTemplateCd) {
-                                scope.launch { sheet.hide() }.invokeOnCompletion { onChoose(template) }
-                            },
-                    )
-                    HorizontalDivider()
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 480.dp),
+                verticalArrangement = Arrangement.spacedBy(Measure.seam),
+            ) {
+                itemsIndexed(shown, key = { _, template -> template.name }) { index, template ->
+                    FolioSlip(index, shown.size) {
+                        FolioRow(
+                            title = template.name,
+                            detail = templateDetail(template, "\n"),
+                            modifier = Modifier.semantics { onClick(label = startTemplateCd, action = null) },
+                            onClick = { scope.launch { sheet.hide() }.invokeOnCompletion { onChoose(template) } },
+                            trailing = { TemplateActionButtons(template, editing) },
+                        )
+                    }
                 }
             }
         }
@@ -175,6 +173,7 @@ private fun RenameTemplateDialog(
     val trimmed = name.trim()
     val clash = taken.any { it.equals(trimmed, ignoreCase = true) && !it.equals(template.name, ignoreCase = true) }
     AlertDialog(
+        modifier = Modifier.clearFocusOnBlankTap(),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.templates_rename_title, template.name)) },
         text = {
@@ -190,14 +189,21 @@ private fun RenameTemplateDialog(
                     null
                 },
                 modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(stringResource(R.string.hint_template_name)) },
             )
         },
         confirmButton = {
-            Button(onClick = { onRename(trimmed) }, enabled = trimmed.isNotEmpty() && !clash) { Text(
+            Button(
+                onClick = { onRename(trimmed) }, enabled = trimmed.isNotEmpty() && !clash,
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(
                 stringResource(R.string.rename),
             ) }
         },
-        dismissButton = { OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TonalButton(
+            onClick = onDismiss,
+            shapes = ButtonDefaults.shapes(),
+        ) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -230,6 +236,7 @@ internal fun TemplateActionButtons(template: EntryTemplate, editing: TemplateEdi
         IconButton(
             onClick = { editing.reminding = template },
             modifier = Modifier.semantics { contentDescription = bell },
+            shapes = IconButtonDefaults.shapes(),
         ) {
             val icon = if (every == null) Icons.Outlined.NotificationAdd else Icons.Filled.NotificationsActive
             Icon(icon, contentDescription = null)
@@ -238,11 +245,13 @@ internal fun TemplateActionButtons(template: EntryTemplate, editing: TemplateEdi
         IconButton(
             onClick = { editing.renaming = template },
             modifier = Modifier.semantics { contentDescription = rename },
+            shapes = IconButtonDefaults.shapes(),
         ) { Icon(Icons.Filled.Edit, contentDescription = null) }
         val describe = stringResource(R.string.templates_delete_cd, template.name)
         IconButton(
             onClick = { editing.deleting = template },
             modifier = Modifier.semantics { contentDescription = describe },
+            shapes = IconButtonDefaults.shapes(),
         ) { Icon(Icons.Filled.Delete, contentDescription = null) }
     }
 }
@@ -282,6 +291,7 @@ internal fun TemplateEditingDialogs(
     }
     editing.deleting?.let { template ->
         AlertDialog(
+            modifier = Modifier.clearFocusOnBlankTap(),
             onDismissRequest = { editing.deleting = null },
             title = { Text(stringResource(R.string.templates_delete_title, template.name)) },
             text = {
@@ -292,9 +302,16 @@ internal fun TemplateEditingDialogs(
                 Button(onClick = {
                     onDelete(template.name)
                     editing.deleting = null
-                }) { Text(stringResource(R.string.delete)) }
+                },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(stringResource(R.string.delete))
+                }
             },
-            dismissButton = { OutlinedButton(onClick = { editing.deleting = null }) { Text(
+            dismissButton = { TonalButton(
+                onClick = { editing.deleting = null },
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(
                 stringResource(R.string.keep_it),
             ) } },
         )

@@ -12,7 +12,6 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -34,6 +33,7 @@ import io.github.pintofi.beanbook.app.ui.FolioRow
 import io.github.pintofi.beanbook.app.ui.FolioTone
 import io.github.pintofi.beanbook.app.ui.MessageBox
 import io.github.pintofi.beanbook.app.ui.NoticeKind
+import io.github.pintofi.beanbook.app.ui.TonalButton
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.core.data.AppRelease
 import io.github.pintofi.beanbook.core.data.AppReleaseUpdate
@@ -140,7 +140,7 @@ private fun UpToDateContent(state: AppUpdateState.UpToDate, context: Context) {
         text = stringResource(R.string.app_update_up_to_date, state.currentVersion),
         kind = NoticeKind.SUCCESS,
     )
-    OutlinedButton(onClick = { AppUpdateController.checkForUpdates(context) }) {
+    TonalButton(onClick = { AppUpdateController.checkForUpdates(context) }) {
         Text(stringResource(R.string.app_update_recheck))
     }
 }
@@ -173,7 +173,7 @@ private fun AvailableContent(release: AppRelease, context: Context) {
         Button(onClick = { AppUpdateController.startDownload(context, release) }) {
             Text(stringResource(R.string.app_update_download))
         }
-        OutlinedButton(onClick = { openBrowser(context, release.releaseUrl) }) {
+        TonalButton(onClick = { openBrowser(context, release.releaseUrl) }) {
             Text(stringResource(R.string.app_update_open_github))
         }
     }
@@ -209,7 +209,7 @@ private fun DownloadingContent(state: AppUpdateState.Downloading) {
     } else {
         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
     }
-    OutlinedButton(onClick = { AppUpdateController.cancelDownload() }) {
+    TonalButton(onClick = { AppUpdateController.cancelDownload() }) {
         Text(stringResource(R.string.cancel))
     }
 }
@@ -235,7 +235,7 @@ private fun ReadyToInstallContent(state: AppUpdateState.ReadyToInstall, context:
             Button(onClick = { openInstallSettings(context) }) {
                 Text(stringResource(R.string.app_update_grant_permission))
             }
-            OutlinedButton(onClick = { AppUpdateController.refreshInstallPermission(context) }) {
+            TonalButton(onClick = { AppUpdateController.refreshInstallPermission(context) }) {
                 Text(stringResource(R.string.app_update_recheck))
             }
         }
@@ -244,7 +244,7 @@ private fun ReadyToInstallContent(state: AppUpdateState.ReadyToInstall, context:
             Button(onClick = { AppUpdateController.installReadyApk(context) }) {
                 Text(stringResource(R.string.app_update_install_now))
             }
-            OutlinedButton(onClick = { openBrowser(context, state.release.releaseUrl) }) {
+            TonalButton(onClick = { openBrowser(context, state.release.releaseUrl) }) {
                 Text(stringResource(R.string.app_update_open_github))
             }
         }
@@ -277,7 +277,7 @@ private fun ErrorContent(state: AppUpdateState.Error, context: Context) {
             Text(stringResource(R.string.try_again))
         }
         val url = state.release?.releaseUrl ?: AppReleaseUpdate.RELEASES_PAGE_URL
-        OutlinedButton(onClick = { openBrowser(context, url) }) {
+        TonalButton(onClick = { openBrowser(context, url) }) {
             Text(stringResource(R.string.app_update_open_github))
         }
     }

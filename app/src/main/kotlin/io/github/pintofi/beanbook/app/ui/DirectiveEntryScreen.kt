@@ -1,10 +1,10 @@
 package io.github.pintofi.beanbook.app.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import io.github.pintofi.beanbook.app.R
 
 import androidx.compose.ui.res.stringResource
-
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,9 +17,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,19 +27,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme
+import io.github.pintofi.beanbook.app.ui.theme.LedgerType
+import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.core.domain.Amount
 import io.github.pintofi.beanbook.core.domain.DirectiveDraft
 import io.github.pintofi.beanbook.core.domain.LedgerVocabulary
 import java.time.LocalDate
-import io.github.pintofi.beanbook.app.ui.theme.Measure
-import io.github.pintofi.beanbook.app.ui.theme.LedgerType
-import androidx.compose.foundation.background
-import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme
 
 /**
  * The directive types this form composes, in the order people reach for them.
@@ -171,6 +172,7 @@ fun DirectiveEntryScreen(
                     modifier = Modifier.semantics {
                         contentDescription = optionCd
                     },
+                    shapes = FilterChipDefaults.shapes(),
                 )
             }
         }
@@ -201,6 +203,16 @@ fun DirectiveEntryScreen(
             value = account,
             onValueChange = { account = it },
             label = firstLabel,
+            placeholder = stringResource(
+                when (kind) {
+                    DirectiveKind.PRICE, DirectiveKind.COMMODITY -> R.string.hint_currency
+                    DirectiveKind.EVENT -> R.string.hint_event_type
+                    DirectiveKind.QUERY -> R.string.hint_query_name
+                    DirectiveKind.CUSTOM -> R.string.hint_custom_type
+                    DirectiveKind.BALANCE, DirectiveKind.PAD -> R.string.hint_bank_account
+                    else -> R.string.hint_account
+                },
+            ),
             // Commodity directives name a commodity, everything else here names an account,
             // so the list offered is the one the field is actually about.
             suggestions = if (isAccountFirst) vocabulary.accounts else vocabulary.currencies,
@@ -214,6 +226,7 @@ fun DirectiveEntryScreen(
                 label = stringResource(R.string.padded_from),
                 suggestions = vocabulary.accounts,
                 modifier = Modifier.fillMaxWidth(),
+                placeholder = stringResource(R.string.hint_pad_source),
             )
         }
 
@@ -230,6 +243,7 @@ fun DirectiveEntryScreen(
                     label = stringResource(R.string.commodity),
                     suggestions = vocabulary.currencies,
                     modifier = Modifier.weight(1f),
+                    placeholder = stringResource(R.string.hint_currency),
                 )
             }
         }
@@ -245,6 +259,12 @@ fun DirectiveEntryScreen(
                     value = attributes[key].orEmpty(),
                     onValueChange = { attributes[key] = it },
                     label = { Text(key) },
+                    // Only for the key whose value is known; a guess for another would mislead.
+                    placeholder = if (key == "name") {
+                        { Text(stringResource(R.string.hint_commodity_name)) }
+                    } else {
+                        null
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -264,6 +284,16 @@ fun DirectiveEntryScreen(
                 value = text,
                 onValueChange = { value -> text = value },
                 label = { Text(it) },
+                placeholder = {
+                    val example = when (kind) {
+                        DirectiveKind.NOTE -> R.string.hint_note
+                        DirectiveKind.DOCUMENT -> R.string.hint_document_path
+                        DirectiveKind.EVENT -> R.string.hint_event
+                        DirectiveKind.QUERY -> R.string.hint_query
+                        else -> R.string.hint_custom
+                    }
+                    Text(stringResource(example))
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -287,8 +317,6 @@ fun DirectiveEntryScreen(
             )
         }
 
-        saveTargets?.let { SaveToPicker(it, kind.name) }
-
     }
 
     // On the bar, beside Save, and only once something has been typed (device audit
@@ -300,11 +328,10 @@ fun DirectiveEntryScreen(
         problems = problemTexts,
         message = saveState,
     ) {
-        Button(
-            onClick = { onSave(draft) },
-            enabled = problems.isEmpty(),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-        ) { Text(stringResource(R.string.directive_save_btn, saveLabel)) }
+        saveTargets?.let { SaveTargetLine(it, kind.name) }
+        SaveSplitButton({ onSave(draft) }, problems.isEmpty(), saveTargets, kind.name, busy = false) {
+            Text(stringResource(R.string.directive_save_btn, saveLabel))
+        }
     }
     }
 }

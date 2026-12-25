@@ -26,11 +26,16 @@ internal data class WidgetPalette(
     val label: Int,
     val value: Int,
     val footnote: Int,
-    /** An unchosen segment of the basis row: the app's raised paper. */
+    /** An unchosen segment of the basis row: the app's surface variant, as its choice buttons are. */
     val segment: Int,
     /** The chosen segment: the app's sage container, with [segmentOnText] on it. */
     val segmentOn: Int,
     val segmentOnText: Int,
+    /** What is written on [rule] where it is a fill, as behind the + button. */
+    val onRule: Int = value,
+    /** The accent ground a net worth widget stands on, as the net worth cover on Home does, and its text. */
+    val hero: Int = paper,
+    val onHero: Int = value,
     /**
      * The same colours for dark, when the launcher is to pick between light and dark itself
      * (Android 14 and later), so a change of the system's setting shows without a redraw. Null where
@@ -38,6 +43,20 @@ internal data class WidgetPalette(
      */
     val night: WidgetPalette? = null,
 ) {
+
+    /**
+     * These colours on the accent ground, for net worth. The chosen segment takes the accent itself: the
+     * sage it has on paper is nearly the ground's own colour.
+     */
+    fun onAccent(): WidgetPalette = copy(
+        paper = hero,
+        label = onHero,
+        value = onHero,
+        footnote = onHero,
+        segmentOn = rule,
+        segmentOnText = onRule,
+        night = night?.onAccent(),
+    )
 
     companion object {
 
@@ -81,6 +100,7 @@ internal data class WidgetPalette(
             } else {
                 accent.swatch(dark).toArgb()
             }
+            val tones = if (dark) accent.dark else accent.light
             val base = if (dark) {
                 WidgetPalette(
                     // AMOLED is black paper in the app, and the widget follows it.
@@ -89,7 +109,7 @@ internal data class WidgetPalette(
                     label = 0xFFAFBDB8.toInt(),
                     value = 0xFFE4EAE7.toInt(),
                     footnote = 0xFF8A9A94.toInt(),
-                    segment = if (black) 0xFF141C1A.toInt() else 0xFF1A2220.toInt(),
+                    segment = 0xFF2C3734.toInt(),
                     segmentOn = 0xFF2A4A44.toInt(),
                     segmentOnText = 0xFFCFE4DE.toInt(),
                 )
@@ -100,12 +120,18 @@ internal data class WidgetPalette(
                     label = 0xFF4A5754.toInt(),
                     value = 0xFF16201E.toInt(),
                     footnote = 0xFF5E6B66.toInt(), // 4.9:1 on the paper; #6B7873 was 4.2 (WCAG 1.4.3 asks 4.5)
-                    segment = 0xFFE1E7E1.toInt(),
+                    segment = 0xFFE2E8E3.toInt(),
                     segmentOn = 0xFFCFE4DE.toInt(),
                     segmentOnText = 0xFF05201C.toInt(),
                 )
             }
-            if (dynamic == null) return base
+            if (dynamic == null) {
+                return base.copy(
+                    onRule = tones.onPrimary.toArgb(),
+                    hero = tones.primaryContainer.toArgb(),
+                    onHero = tones.onPrimaryContainer.toArgb(),
+                )
+            }
             fun pick(light: Int, night: Int) = dynamic(if (dark) night else light)
             return base.copy(
                 paper = if (black) BLACK else pick(
@@ -114,9 +140,12 @@ internal data class WidgetPalette(
                 label = pick(android.R.color.system_neutral2_700, android.R.color.system_neutral2_200),
                 value = pick(android.R.color.system_neutral1_900, android.R.color.system_neutral1_100),
                 footnote = pick(android.R.color.system_neutral2_700, android.R.color.system_neutral2_300),
-                segment = pick(android.R.color.system_neutral1_100, android.R.color.system_neutral1_800),
+                segment = pick(android.R.color.system_neutral2_100, android.R.color.system_neutral2_700),
                 segmentOn = pick(android.R.color.system_accent2_100, android.R.color.system_accent2_700),
                 segmentOnText = pick(android.R.color.system_accent2_900, android.R.color.system_accent2_100),
+                onRule = pick(android.R.color.system_accent1_0, android.R.color.system_accent1_800),
+                hero = pick(android.R.color.system_accent1_100, android.R.color.system_accent1_700),
+                onHero = pick(android.R.color.system_accent1_900, android.R.color.system_accent1_100),
             )
         }
 

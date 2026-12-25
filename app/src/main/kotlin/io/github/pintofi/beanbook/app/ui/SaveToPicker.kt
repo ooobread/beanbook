@@ -1,21 +1,33 @@
 package io.github.pintofi.beanbook.app.ui
 
-import io.github.pintofi.beanbook.app.R
-
-import androidx.compose.ui.res.stringResource
-
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.SplitButtonDefaults
+import androidx.compose.material3.SplitButtonLayout
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,8 +35,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.clearFocusOnBlankTap
 import io.github.pintofi.beanbook.app.ui.theme.LedgerType
+import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.core.domain.NewLedgerFile
 
 /**
@@ -63,7 +81,6 @@ fun SaveToPicker(
     label: String = stringResource(R.string.save_to_label),
 ) {
     var open by remember { mutableStateOf(false) }
-    var naming by rememberSaveable { mutableStateOf(false) }
     val default = targets.defaultFor(kind)
     val defaultText = if (default != null) {
         stringResource(R.string.save_to_default_with, default)
@@ -78,20 +95,57 @@ fun SaveToPicker(
     }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge)
-        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        TonalButton(
+            onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shapes = ButtonDefaults.shapes(),
+        ) {
             Text(shown, style = LedgerType.source, maxLines = 2)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
+        SaveToMenu(targets, kind, open, onDismiss = { open = false })
+    }
+}
+
+/** The files to choose from, under whichever control opened it, and the dialog that names a new one. */
+@Composable
+fun SaveToMenu(targets: SaveTargets, kind: String, open: Boolean, onDismiss: () -> Unit) {
+    var naming by rememberSaveable { mutableStateOf(false) }
+    val default = targets.defaultFor(kind)
+    val defaultText = if (default != null) {
+        stringResource(R.string.save_to_default_with_file, default)
+    } else {
+        stringResource(R.string.save_to_default)
+    }
+    DropdownMenuPopup(
+        expanded = open,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+    ) {
+        val count = targets.files.size + 1
+        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 2)) {
+            SelectableDropdownMenuItem(
+                selected = targets.selected == null,
+                onClick = { onDismiss(); targets.onSelect(null) },
                 text = { Text(defaultText) },
-                onClick = { open = false; targets.onSelect(null) },
+                shapes = MenuDefaults.itemShape(0, count),
+                colors = menuChoiceColours(),
             )
-            targets.files.forEach { file ->
-                DropdownMenuItem(text = { Text(file) }, onClick = { open = false; targets.onSelect(file) })
+            targets.files.forEachIndexed { index, file ->
+                SelectableDropdownMenuItem(
+                    selected = targets.selected == file,
+                    onClick = { onDismiss(); targets.onSelect(file) },
+                    text = { Text(file) },
+                    shapes = MenuDefaults.itemShape(index + 1, count),
+                colors = menuChoiceColours(),
+                )
             }
-            DropdownMenuItem(text = { Text(
-                stringResource(R.string.new_file),
-            ) }, onClick = { open = false; naming = true })
+        }
+        Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+        DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 2)) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.new_file)) },
+                onClick = { onDismiss(); naming = true },
+                shape = MenuDefaults.standaloneItemShape,
+            )
         }
     }
     if (naming) {
@@ -108,6 +162,7 @@ private fun NewFileDialog(targets: SaveTargets, onDismiss: () -> Unit, onChosen:
     val result = NewLedgerFile.check(name, targets.files)
     val problem = (result as? NewLedgerFile.Result.Problem)?.takeIf { name.isNotBlank() }?.localized()
     AlertDialog(
+        modifier = Modifier.clearFocusOnBlankTap(),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.save_to_a_new_file)) },
         text = {
@@ -122,6 +177,7 @@ private fun NewFileDialog(targets: SaveTargets, onDismiss: () -> Unit, onChosen:
                     isError = problem != null,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.hint_new_file)) },
                 )
                 val path = (result as? NewLedgerFile.Result.Ok)?.path ?: stringResource(R.string.save_to_that_file)
                 Text(stringResource(R.string.save_to_include_note, targets.mainFile))
@@ -132,8 +188,70 @@ private fun NewFileDialog(targets: SaveTargets, onDismiss: () -> Unit, onChosen:
             Button(
                 onClick = { (result as? NewLedgerFile.Result.Ok)?.let { onChosen(it.path) } },
                 enabled = result is NewLedgerFile.Result.Ok,
+                shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.use_this_file)) }
         },
-        dismissButton = { OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TonalButton(
+            onClick = onDismiss,
+            shapes = ButtonDefaults.shapes(),
+        ) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+internal fun SaveTargetLine(targets: SaveTargets, kind: String) {
+    val file = targets.selected ?: targets.defaultFor(kind) ?: return
+    Text(
+        stringResource(R.string.saves_to_file, file),
+        modifier = Modifier.padding(bottom = Measure.snug),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis,
+    )
+}
+
+/** Save, split where there is a choice of file: the second half picks where the entry is written. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SaveSplitButton(
+    save: () -> Unit,
+    enabled: Boolean,
+    targets: SaveTargets?,
+    kind: String,
+    busy: Boolean,
+    label: @Composable () -> Unit,
+) {
+    if (targets == null) {
+        Button(
+            onClick = save,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            shapes = ButtonDefaults.shapes(),
+        ) { label() }
+        return
+    }
+    var choosing by remember { mutableStateOf(false) }
+    val choose = stringResource(R.string.choose_save_file)
+    SplitButtonLayout(
+        modifier = Modifier.fillMaxWidth(),
+        leadingButton = {
+            SplitButtonDefaults.LeadingButton(
+                onClick = save,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            ) { label() }
+        },
+        trailingButton = {
+            Box {
+                SplitButtonDefaults.TrailingButton(
+                    checked = choosing,
+                    onCheckedChange = { choosing = it },
+                    enabled = !busy,
+                    modifier = Modifier.heightIn(min = 52.dp).semantics { contentDescription = choose },
+                ) { Icon(Icons.Filled.ArrowDropDown, contentDescription = null) }
+                SaveToMenu(targets, kind, choosing, onDismiss = { choosing = false })
+            }
+        },
     )
 }

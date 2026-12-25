@@ -5,8 +5,8 @@ import io.github.pintofi.beanbook.app.R
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,19 +14,21 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.FileOpen
 import androidx.compose.material.icons.outlined.HealthAndSafety
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,20 +36,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import io.github.pintofi.beanbook.core.data.PluginIntegrity
-import io.github.pintofi.beanbook.core.data.UpstreamRef
-import io.github.pintofi.beanbook.core.domain.PluginPolicy
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.diagnostics.orLog
 import io.github.pintofi.beanbook.app.packages.PackagesStatus
 import io.github.pintofi.beanbook.app.packages.PackagesUi
 import io.github.pintofi.beanbook.app.plugins.PluginRow
 import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
+import io.github.pintofi.beanbook.core.data.PluginIntegrity
+import io.github.pintofi.beanbook.core.data.UpstreamRef
+import io.github.pintofi.beanbook.core.domain.PluginPolicy
 
 /**
  * Installed plugins: what is here, where it came from, and whether it runs.
@@ -111,6 +118,7 @@ fun PluginsScreen(
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
                     .semantics { contentDescription = installFileCd },
+                shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.install_from_a_file)) }
         }
 
@@ -262,7 +270,17 @@ private fun PluginCard(
             describe = stringResource(R.string.plugins_load_cd, plugin.name),
         )
         FolioBody(modifier = Modifier.padding(top = 0.dp)) {
-            PluginStatusLine(status)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { PluginStatusLine(status) }
+                if (!confirming && !replacing) {
+                    PluginCardMenu(
+                        row,
+                        onReplace = { replacing = true },
+                        onGoBack = { onGoBack(plugin.id) },
+                        onRemove = { confirming = true },
+                    )
+                }
+            }
             if (dimmed && plugin.enabled) {
                 Text(
                     stringResource(R.string.held_back_while_safe_mode_is_on),
@@ -285,8 +303,12 @@ private fun PluginCard(
                     Button(
                         onClick = { confirming = false; onRemove(plugin.id) },
                         modifier = Modifier.semantics { contentDescription = confirmRemoveCd },
+                        shapes = ButtonDefaults.shapes(),
                     ) { Text(stringResource(R.string.remove)) }
-                    OutlinedButton(onClick = { confirming = false }) { Text(stringResource(R.string.cancel)) }
+                    TonalButton(
+                        onClick = { confirming = false },
+                        shapes = ButtonDefaults.shapes(),
+                    ) { Text(stringResource(R.string.cancel)) }
                 }
             } else if (replacing) {
                 Text(
@@ -297,30 +319,45 @@ private fun PluginCard(
                     Button(
                         onClick = { replacing = false; onReplace(plugin.id) },
                         modifier = Modifier.semantics { contentDescription = replaceChooseCd },
+                        shapes = ButtonDefaults.shapes(),
                     ) { Text(stringResource(R.string.choose_file)) }
-                    OutlinedButton(onClick = { replacing = false }) { Text(stringResource(R.string.cancel)) }
+                    TonalButton(
+                        onClick = { replacing = false },
+                        shapes = ButtonDefaults.shapes(),
+                    ) { Text(stringResource(R.string.cancel)) }
                 }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { replacing = true },
-                        modifier = Modifier.semantics { contentDescription = replaceCd },
-                    ) { Text(stringResource(R.string.replace_with_a_file)) }
-                    OutlinedButton(
-                        onClick = { confirming = true },
-                        modifier = Modifier.semantics { contentDescription = removeCd },
-                    ) { Text(stringResource(R.string.remove)) }
-                }
-                if (source?.available == true) PluginSource(plugin, source)
-                if (row.previous != null) {
-                    OutlinedButton(
-                        onClick = { onGoBack(plugin.id) },
-                        modifier = Modifier.semantics { contentDescription = goBackCd },
-                    ) { Text(stringResource(R.string.go_back_to_the_earlier_copy)) }
-                }
+            } else if (source?.available == true) {
+                PluginSource(plugin, source)
             }
         }
     }
+}
+
+/** The rarer things a plugin added from a file can do. Replacing and removing still ask first. */
+@Composable
+private fun PluginCardMenu(row: PluginRow, onReplace: () -> Unit, onGoBack: () -> Unit, onRemove: () -> Unit) {
+    val name = row.plugin.name
+    OverflowMenu(
+        stringResource(R.string.files_actions_for, name),
+        listOfNotNull(
+            MenuAction(
+                stringResource(R.string.replace_with_a_file), "Replace $name with a file",
+                Icons.Outlined.FileOpen, onClick = onReplace,
+            ),
+            if (row.previous != null) {
+                MenuAction(
+                    stringResource(R.string.go_back_to_the_earlier_copy), "Go back to the earlier copy of $name",
+                    Icons.Outlined.History, onClick = onGoBack,
+                )
+            } else {
+                null
+            },
+            MenuAction(
+                stringResource(R.string.remove), "Remove $name", Icons.Outlined.Delete,
+                removes = true, onClick = onRemove,
+            ),
+        ),
+    )
 }
 
 @Composable
@@ -426,8 +463,12 @@ private fun PackagesSection(
                                 Button(
                                     onClick = onConfirm,
                                     modifier = Modifier.semantics { contentDescription = downloadCd },
+                                    shapes = ButtonDefaults.shapes(),
                                 ) { Text(stringResource(R.string.download)) }
-                                OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.not_now)) }
+                                TonalButton(
+                                    onClick = onCancel,
+                                    shapes = ButtonDefaults.shapes(),
+                                ) { Text(stringResource(R.string.not_now)) }
                             }
                         }
                     }
@@ -449,6 +490,7 @@ private fun PackagesSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .semantics { contentDescription = checkNeedsCd },
+                            shapes = ButtonDefaults.shapes(),
                         ) { Text(stringResource(R.string.see_what_it_needs)) }
                     }
                 }
@@ -489,10 +531,11 @@ private fun PackagesSection(
                         packages.kept[UpstreamRef.normalise(pkg.name)]?.let { earlier ->
                             val spoken = stringResource(R.string.go_back_to_version_of, earlier, pkg.name)
                             FolioBody {
-                                OutlinedButton(
+                                TonalButton(
                                     onClick = { packages.onGoBackOne(UpstreamRef.normalise(pkg.name)) },
                                     enabled = status is PackagesStatus.Idle,
                                     modifier = Modifier.semantics { contentDescription = spoken },
+                                    shapes = ButtonDefaults.shapes(),
                                 ) { Text(stringResource(R.string.go_back_to_version, earlier)) }
                             }
                         }
@@ -518,9 +561,10 @@ private fun PackagesSection(
                 onDismiss = { confirmingRemoval = false },
             )
         }
-        OutlinedButton(
+        TonalButton(
             onClick = { confirmingRemoval = true },
             modifier = Modifier.semantics { contentDescription = removeAllCd },
+            shapes = ButtonDefaults.shapes(),
         ) { Text(stringResource(R.string.remove_fetched_packages)) }
     }
 }
@@ -610,15 +654,17 @@ internal fun CatalogueSection(
     val hidden = shown.size - visible.size
     if (hidden > 0) {
         val showMoreCd = stringResource(R.string.plugins_show_more_cd, hidden)
-        OutlinedButton(
+        TonalButton(
             onClick = { expanded = true },
             modifier = Modifier.semantics { contentDescription = showMoreCd },
+            shapes = ButtonDefaults.shapes(),
         ) { Text(stringResource(R.string.plugins_show_more, hidden)) }
     } else if (expanded && shown.size > CATALOGUE_PREVIEW) {
         val showFewerCd = stringResource(R.string.plugins_show_fewer_cd)
-        OutlinedButton(
+        TonalButton(
             onClick = { expanded = false },
             modifier = Modifier.semantics { contentDescription = showFewerCd },
+            shapes = ButtonDefaults.shapes(),
         ) { Text(stringResource(R.string.show_fewer)) }
     }
 }
@@ -667,8 +713,8 @@ private fun CatalogueRow(
     val updateTo = upstreamVersion ?: entry.install?.version
     val working = catalogue.status
     val updateCd = stringResource(R.string.plugins_update_cd, entry.name)
-    val removeCd = stringResource(R.string.plugins_remove_cd, entry.name)
     val installCd = stringResource(R.string.plugins_install_cd, entry.name)
+    val busy = (working as? io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Installing)?.id == entry.id
     FolioBody {
         Row(verticalAlignment = Alignment.Top) {
             FolioBadge(
@@ -681,6 +727,7 @@ private fun CatalogueRow(
                 verticalArrangement = Arrangement.spacedBy(Measure.tight),
             ) {
                 Text(entry.name, style = MaterialTheme.typography.titleMedium)
+                if (installed) PluginStatusLine(status)
                 Text(
                     entry.description,
                     style = MaterialTheme.typography.bodyMedium,
@@ -695,7 +742,6 @@ private fun CatalogueRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (installed) PluginStatusLine(status)
                 if (updatable) {
                     Text(
                         stringResource(
@@ -708,45 +754,55 @@ private fun CatalogueRow(
                     )
                 }
             }
+            if (installed && !busy) CatalogueMenu(entry, catalogue)
         }
-        val busy = (working as? io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Installing)?.id == entry.id
         when {
             busy -> StatusLine(
                 stringResource(if (updatable) R.string.plugins_updating else R.string.plugins_installing),
             )
-            installed -> androidx.compose.foundation.layout.FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(Measure.snug),
-                verticalArrangement = Arrangement.spacedBy(Measure.snug),
-            ) {
-                if (updatable && catalogue.canInstall) {
-                    Button(
-                        onClick = { catalogue.onUpdate(entry.id) },
-                        enabled = working is io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Idle,
-                        modifier = Modifier.semantics { contentDescription = updateCd },
-                    ) { Text(stringResource(R.string.update)) }
-                }
-                catalogue.previous[entry.id]?.let { earlier ->
-                    val goBackVersionCd = stringResource(R.string.plugins_goback_version_cd, earlier, entry.name)
-                    OutlinedButton(
-                        onClick = { catalogue.onRollback(entry.id) },
-                        enabled = working is io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Idle,
-                        modifier = Modifier.semantics { contentDescription = goBackVersionCd },
-                    ) { Text(stringResource(R.string.plugins_goback_version, earlier)) }
-                }
-                OutlinedButton(
-                    onClick = { catalogue.onRemove(entry.id) },
-                    enabled = working is io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Idle,
-                    modifier = Modifier.semantics { contentDescription = removeCd },
-                ) { Text(stringResource(R.string.remove)) }
-            }
-            catalogue.canInstall && entry.install != null && entry.status != "unsupported" -> Button(
+            installed && updatable && catalogue.canInstall -> FilledTonalButton(
+                onClick = { catalogue.onUpdate(entry.id) },
+                enabled = working is io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Idle,
+                modifier = Modifier.semantics { contentDescription = updateCd },
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(stringResource(R.string.update)) }
+            installed -> Unit
+            catalogue.canInstall && entry.install != null && entry.status != "unsupported" -> FilledTonalButton(
                 onClick = { catalogue.onInstall(entry.id) },
                 enabled = working is io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Idle,
                 modifier = Modifier.semantics { contentDescription = installCd },
+                shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.install)) }
             else -> Unit
         }
     }
+}
+
+/** Going back a version and removing, for an installed catalogue plugin. */
+@Composable
+private fun CatalogueMenu(
+    entry: io.github.pintofi.beanbook.core.data.PluginCatalogue.Entry,
+    catalogue: io.github.pintofi.beanbook.app.plugins.CatalogueUi,
+) {
+    val idle = catalogue.status is io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Idle
+    OverflowMenu(
+        stringResource(R.string.files_actions_for, entry.name),
+        listOfNotNull(
+            catalogue.previous[entry.id]?.let { earlier ->
+                MenuAction(
+                    stringResource(R.string.go_back_to_version, earlier),
+                    stringResource(R.string.go_back_to_version_of, earlier, entry.name),
+                    Icons.Outlined.History,
+                    enabled = idle,
+                    onClick = { catalogue.onRollback(entry.id) },
+                )
+            },
+            MenuAction(
+                stringResource(R.string.remove), "Remove ${entry.name}", Icons.Outlined.Delete,
+                enabled = idle, removes = true, onClick = { catalogue.onRemove(entry.id) },
+            ),
+        ),
+    )
 }
 
 /** What the card of a plugin added from a file can do about where its newer versions come from. */
@@ -778,23 +834,29 @@ private fun PluginSource(plugin: io.github.pintofi.beanbook.core.data.InstalledP
             label = { Text(stringResource(R.string.name_of_the_project_on_pypi)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(stringResource(R.string.hint_pypi_name)) },
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = { editing = false; source.onAttach(project) },
                 enabled = project.isNotBlank(),
                 modifier = Modifier.semantics { contentDescription = saveSourceCd },
+                shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.save)) }
-            OutlinedButton(onClick = { editing = false }) { Text(stringResource(R.string.cancel)) }
+            TonalButton(
+                onClick = { editing = false },
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(stringResource(R.string.cancel)) }
         }
         return
     }
     val upstream = plugin.upstream
     if (upstream == null) {
         val setSourceCd = stringResource(R.string.plugins_source_set_cd, plugin.name)
-        OutlinedButton(
+        TonalButton(
             onClick = { editing = true },
             modifier = Modifier.semantics { contentDescription = setSourceCd },
+            shapes = ButtonDefaults.shapes(),
         ) { Text(stringResource(R.string.set_where_it_comes_from)) }
         return
     }
@@ -805,18 +867,20 @@ private fun PluginSource(plugin: io.github.pintofi.beanbook.core.data.InstalledP
         style = MaterialTheme.typography.bodySmall,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(
+        TonalButton(
             onClick = source.onCheck,
             enabled = !source.working,
             modifier = Modifier.semantics { contentDescription = checkSourceCd },
+            shapes = ButtonDefaults.shapes(),
         ) {
             Text(
                 stringResource(if (source.working) R.string.plugins_checking else R.string.plugins_source_check),
             )
         }
-        OutlinedButton(
+        TonalButton(
             onClick = source.onForget,
             modifier = Modifier.semantics { contentDescription = forgetSourceCd },
+            shapes = ButtonDefaults.shapes(),
         ) { Text(stringResource(R.string.forget_source)) }
     }
     source.found?.let { version ->
@@ -825,6 +889,7 @@ private fun PluginSource(plugin: io.github.pintofi.beanbook.core.data.InstalledP
             onClick = source.onReplace,
             enabled = !source.working,
             modifier = Modifier.semantics { contentDescription = replaceVersionCd },
+            shapes = ButtonDefaults.shapes(),
         ) { Text(stringResource(R.string.plugins_source_replace, version)) }
     }
 }
@@ -846,10 +911,11 @@ private fun PackageUpdates(packages: PackagesUi) {
     val goBackAllCd = stringResource(R.string.packages_goback_all_cd)
     FolioBody {
         if (packages.canCheck && packages.installed.isNotEmpty()) {
-            OutlinedButton(
+            TonalButton(
                 onClick = packages.onCheck,
                 enabled = idle && !packages.checking,
                 modifier = Modifier.semantics { contentDescription = checkUpdatesCd },
+                shapes = ButtonDefaults.shapes(),
             ) {
                 Text(
                     stringResource(
@@ -896,10 +962,11 @@ private fun PackageUpdates(packages: PackagesUi) {
                         modifier = Modifier.weight(1f),
                     )
                     val describe = stringResource(R.string.update_one_package, update.name)
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = { packages.onUpdateOne(update.name) },
                         enabled = idle,
                         modifier = Modifier.semantics { contentDescription = describe },
+                        shapes = ButtonDefaults.shapes(),
                     ) { Text(stringResource(R.string.update)) }
                 }
             }
@@ -908,15 +975,20 @@ private fun PackageUpdates(packages: PackagesUi) {
                     onClick = packages.onUpdate,
                     enabled = idle,
                     modifier = Modifier.semantics { contentDescription = updateAllCd },
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text(stringResource(R.string.update_packages)) }
-                OutlinedButton(onClick = packages.onDismissUpdates) { Text(stringResource(R.string.not_now)) }
+                TonalButton(
+                    onClick = packages.onDismissUpdates,
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text(stringResource(R.string.not_now)) }
             }
         }
         if (packages.canGoBack) {
-            OutlinedButton(
+            TonalButton(
                 onClick = packages.onGoBack,
                 enabled = idle,
                 modifier = Modifier.semantics { contentDescription = goBackAllCd },
+                shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.go_back_to_the_earlier_packages)) }
         }
     }
@@ -934,11 +1006,12 @@ private fun CheckForUpdates(catalogue: io.github.pintofi.beanbook.app.plugins.Ca
     }
     val checkPluginsCd = stringResource(R.string.plugins_check_updates_cd)
     FolioBody {
-        OutlinedButton(
+        TonalButton(
             onClick = catalogue.onCheck,
             enabled = !catalogue.checking &&
                 catalogue.status is io.github.pintofi.beanbook.app.plugins.CatalogueStatus.Idle,
             modifier = Modifier.semantics { contentDescription = checkPluginsCd },
+            shapes = ButtonDefaults.shapes(),
         ) {
             Text(
                 stringResource(if (catalogue.checking) R.string.plugins_checking else R.string.plugins_check_updates),
@@ -992,7 +1065,7 @@ internal fun AutomaticChecks(pluginSwitch: Boolean, notificationsOn: Boolean? = 
             options = io.github.pintofi.beanbook.app.plugins.UpdateInterval.entries,
             selected = interval,
             onSelect = { choice ->
-                runCatching { settings.saveInterval(choice) }
+                orLog("save the check interval") { settings.saveInterval(choice) }
                 io.github.pintofi.beanbook.app.plugins.UpdateWorker.apply(context, settings)
                 val off = !io.github.pintofi.beanbook.app.reminders.ReminderNotice.notificationsOn(context)
                 if (choice != io.github.pintofi.beanbook.app.plugins.UpdateInterval.OFF && off &&
@@ -1004,7 +1077,6 @@ internal fun AutomaticChecks(pluginSwitch: Boolean, notificationsOn: Boolean? = 
             label = { names.getValue(it) },
             describe = { intervalCds.getValue(it) },
             maxLines = 1,
-            showCheck = false,
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
@@ -1027,14 +1099,18 @@ internal fun AutomaticChecks(pluginSwitch: Boolean, notificationsOn: Boolean? = 
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedButton(onClick = {
-                runCatching {
+            TonalButton(onClick = {
+                orLog("open notification settings") {
                     context.startActivity(
                         android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                             .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName),
                     )
                 }
-            }) { Text(stringResource(R.string.updates_notifications_settings)) }
+            },
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Text(stringResource(R.string.updates_notifications_settings))
+            }
         }
     }
     if (pluginSwitch && interval != io.github.pintofi.beanbook.app.plugins.UpdateInterval.OFF) {
@@ -1043,7 +1119,10 @@ internal fun AutomaticChecks(pluginSwitch: Boolean, notificationsOn: Boolean? = 
             detail = stringResource(R.string.auto_install_plugins_detail),
             confirmText = stringResource(R.string.auto_install_plugins_confirm),
             checked = settings.autoPlugins,
-            onChange = { runCatching { settings.saveAutoPlugins(it) }; applyUpdateWork(context, settings) },
+            onChange = {
+                orLog("save the plugin update choice") { settings.saveAutoPlugins(it) }
+                applyUpdateWork(context, settings)
+            },
         )
     }
 }
@@ -1076,6 +1155,9 @@ private fun PackageAutoInstall() {
         detail = stringResource(R.string.auto_install_packages_detail),
         confirmText = stringResource(R.string.auto_install_packages_confirm),
         checked = settings.autoPackages,
-        onChange = { runCatching { settings.saveAutoPackages(it) }; applyUpdateWork(context, settings) },
+        onChange = {
+            orLog("save the package update choice") { settings.saveAutoPackages(it) }
+            applyUpdateWork(context, settings)
+        },
     )
 }

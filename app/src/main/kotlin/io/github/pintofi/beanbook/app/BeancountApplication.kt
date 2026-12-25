@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.ProcessLifecycleOwner
 import io.github.pintofi.beanbook.app.backup.BackupController
 import io.github.pintofi.beanbook.app.backup.BackupSettings
+import io.github.pintofi.beanbook.app.diagnostics.orLog
 import io.github.pintofi.beanbook.app.engine.EngineManager
 import io.github.pintofi.beanbook.app.mirror.MirrorController
 import io.github.pintofi.beanbook.app.mirror.MirrorSettings
@@ -117,10 +118,17 @@ class BeancountApplication : Application() {
 
     val drafts: DraftStore by lazy { DraftStore(workspace) }
 
+    /** Set by the activity, to drop the message a save, delete or filing left with it. */
+    var dropActivityMessage: () -> Unit = {}
+
     val editorController: EditorController by lazy {
         EditorController(
             workspace, writer, drafts, appScope, context = this,
             onCommitted = { id, result -> undo.offerFor(id, result, getString(R.string.undo_saved_file)) },
+            onFileAction = { id, result, what -> undo.offerFor(id, result, what) },
+            onMoved = { id, what, restore -> undo.offerRestore(id, what, restore) },
+            sortStore = io.github.pintofi.beanbook.core.data.FileSort.Store(filesDir.resolve("state/files-sort")),
+            onLedgerChanged = { id -> ledgerState.load(workspace.mainFile(id).absolutePath) },
             check = { text, file, main -> editor.checkSource(text, file, main).getOrNull() },
         )
     }
@@ -159,6 +167,33 @@ class BeancountApplication : Application() {
         io.github.pintofi.beanbook.app.engine.ShareRulesState(
             io.github.pintofi.beanbook.core.data.ShareRuleStore(workspace),
             appScope,
+        )
+    }
+
+    /** The layouts that read a bank message, of the open project. */
+    val messageLayoutsState: io.github.pintofi.beanbook.app.engine.MessageLayoutsState by lazy {
+        io.github.pintofi.beanbook.app.engine.MessageLayoutsState(
+            io.github.pintofi.beanbook.core.data.MessageLayoutStore(workspace),
+            appScope,
+        )
+    }
+
+    /** The senders whose texts are read, and whether that is on (Expert only reads texts). */
+    val smsSenderStore: io.github.pintofi.beanbook.core.data.SmsSenderStore by lazy {
+        io.github.pintofi.beanbook.core.data.SmsSenderStore(workspace)
+    }
+
+    /** The apps whose notifications are read, and whether that is on (Expert only reads notifications). */
+    val notificationAppStore: io.github.pintofi.beanbook.core.data.NotificationAppStore by lazy {
+        io.github.pintofi.beanbook.core.data.NotificationAppStore(workspace)
+    }
+
+    /** Bank messages that a layout read and that wait to be added. */
+    val captureInboxState: io.github.pintofi.beanbook.app.capture.CaptureInboxState by lazy {
+        io.github.pintofi.beanbook.app.capture.CaptureInboxState(
+            workspace,
+            io.github.pintofi.beanbook.core.data.CaptureInboxStore(workspace),
+            io.github.pintofi.beanbook.core.data.MessageLayoutStore(workspace),
         )
     }
 
@@ -405,10 +440,16 @@ class BeancountApplication : Application() {
     val projectsState: ProjectsState by lazy {
         ProjectsState(
             workspace, registry, ProjectImporter(workspace), appScope,
-            validator = BeancountValidator(this, connection = engineConnection),
+            validator = ledgerValidator(),
             pluginPolicy = pluginPolicy,
             reloadPreferences = ::reloadPreferences,
         )
+    }
+
+    private fun ledgerValidator() = BeancountValidator(this, connection = engineConnection) { mainFile ->
+        // The saved ledger's own plugins, not the open one's: a save can go to another, or happen with none open.
+        val ledger = workspace.projectHolding(java.io.File(mainFile))
+        pluginsState.enabledDirectories(ledger) to pluginPolicy.allowsAndroidBridge
     }
 
     val editor: BeancountEditor by lazy { BeancountEditor(this, connection = engineConnection) }
@@ -421,7 +462,7 @@ class BeancountApplication : Application() {
         ProjectWriter(
             workspace,
             journal,
-            BeancountValidator(this, connection = engineConnection),
+            ledgerValidator(),
             // Every write's outcome in the app's own log. What a person needs when a
             // save did not take: which file, which operation, and what the protocol said.
             observer = { line ->
@@ -451,16 +492,34 @@ class BeancountApplication : Application() {
             val status = engineManager.status.value
             "engine: ${status::class.simpleName}, edition: ${pluginPolicy.name}"
         }
-        // The first launch is when the week before the one support notice starts.
-        supportPrompt.recordLaunch(Instant.now())
+        // The first time the app is shown is when the week before the one support notice starts. A text that wakes the
+        // process in the background is not a launch.
+        ProcessLifecycleOwner.get().lifecycle.addObserver(
+            androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_START) supportPrompt.recordLaunch(Instant.now())
+            },
+        )
         // What the trial and the contribution keys left behind: a stored key carries the
         // email it was issued to, and nothing reads it any more.
         filesDir.resolve("entitlement").deleteRecursively()
         filesDir.resolve("state/welcomed").delete()
         ProcessLifecycleOwner.get().lifecycle.addObserver(engineManager)
+        var stoppedAt: Long? = null
+        ProcessLifecycleOwner.get().lifecycle.addObserver(
+            androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                    stoppedAt = android.os.SystemClock.elapsedRealtime()
+                } else if (event == androidx.lifecycle.Lifecycle.Event.ON_START) {
+                    val away = stoppedAt?.let { android.os.SystemClock.elapsedRealtime() - it }
+                    if (away != null && away >= VISIT_AWAY_MS) endAllVisits()
+                }
+            },
+        )
         NewEntryShortcut.install(this)
         // A saved interval is scheduled again after an app update; off, or the Play edition, cancels it.
-        runCatching { io.github.pintofi.beanbook.app.plugins.UpdateWorker.apply(this, updateSettings) }
+        orLog("schedule update checks") {
+            io.github.pintofi.beanbook.app.plugins.UpdateWorker.apply(this, updateSettings)
+        }
         // Fava's file editor saves through the write protocol, not by writing the file itself.
         engine.favaWrites = { write -> commitFromFava(write) }
     }

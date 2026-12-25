@@ -1,17 +1,22 @@
 package io.github.pintofi.beanbook.app.ui.onboarding
 
-import io.github.pintofi.beanbook.app.R
-
-import androidx.compose.ui.res.stringResource
-
-import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.remember
+import io.github.pintofi.beanbook.app.BackLayers
+import io.github.pintofi.beanbook.app.BackDrag
+import io.github.pintofi.beanbook.app.ledgerBack
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -20,28 +25,36 @@ import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.unit.sp
+import io.github.pintofi.beanbook.app.HelpAction
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.about.HelpLink
+import io.github.pintofi.beanbook.app.about.LOCALE_FORMATS_URL
 import io.github.pintofi.beanbook.app.onboarding.Creation
 import io.github.pintofi.beanbook.app.onboarding.NewLedgerSetup
 import io.github.pintofi.beanbook.app.onboarding.SetupDraft
@@ -52,13 +65,16 @@ import io.github.pintofi.beanbook.app.ui.FolioHeading
 import io.github.pintofi.beanbook.app.ui.FolioNote
 import io.github.pintofi.beanbook.app.ui.FolioPage
 import io.github.pintofi.beanbook.app.ui.FolioRow
+import io.github.pintofi.beanbook.app.ui.TonalButton
+import io.github.pintofi.beanbook.app.ui.OutlinedTextField
 import io.github.pintofi.beanbook.app.ui.ProjectTrash
 import io.github.pintofi.beanbook.app.ui.StatusLine
 import io.github.pintofi.beanbook.app.ui.TrashSection
-import io.github.pintofi.beanbook.app.ui.WelcomeHeader
 import io.github.pintofi.beanbook.app.ui.WhatThisIs
 import io.github.pintofi.beanbook.app.ui.theme.Measure
+import io.github.pintofi.beanbook.app.ui.theme.MotionRole
 import io.github.pintofi.beanbook.app.ui.theme.ThemeChoice
+import io.github.pintofi.beanbook.app.ui.theme.motionSpec
 import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
 
 /** What the setup needs from the app around it, so the pages stay plain. */
@@ -101,96 +117,111 @@ fun OnboardingFlow(
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(draft.step) { if (notificationsAllowed(context)) setup.notificationsGranted.value = true }
     val update = setup::update
-    when (draft.step) {
-        SetupStep.WELCOME -> {
-            // Which page of the welcome is showing: 0 the welcome, then the three introduction pages. Kept across
-            // rotation and a killed process by saved state and never written to the setup draft, so reading a
-            // page is not taken for a setup in progress.
-            var intro by rememberSaveable { mutableIntStateOf(0) }
-            val toWays = { setup.go(SetupStep.WAYS_IN) }
-            when (intro) {
-                0 -> WelcomePage(
-                    resumable = setup.resumable,
-                    onContinue = { if (setup.resumable) toWays() else intro = 1 },
-                    onAlreadyKeepOne = toWays,
-                    modifier = modifier,
-                )
-                1, 2 -> IntroductionPage(
-                    IntroPage.entries[intro - 1],
-                    stringResource(R.string.onboarding_next),
-                    onPrimary = { intro += 1 },
-                    onBack = { intro -= 1 },
-                    modifier = modifier,
-                    skipLabel = stringResource(R.string.onboarding_skip_to_setup),
-                    onSkip = toWays,
-                )
-                else -> IntroductionPage(
-                    IntroPage.FIRST_LEDGER,
-                    stringResource(R.string.onboarding_set_up_ledger),
-                    onPrimary = toWays,
-                    onBack = { intro = 2 },
-                    modifier = modifier,
-                    skipLabel = stringResource(R.string.onboarding_skip_to_setup),
-                    onSkip = toWays,
-                )
-            }
-        }
-        SetupStep.WAYS_IN -> WaysInPage(
-            draft = draft,
-            onName = { name -> update { it.copy(name = name) } },
-            onBack = actions.onCancel ?: { setup.go(SetupStep.WELCOME) },
-            backLabel = stringResource(
-                if (actions.onCancel != null) {
-                    R.string.onboarding_back_ledgers_cd
-                } else {
-                    R.string.onboarding_back_welcome_cd
+    // Held here, above the steps, so the rules fill on from the step before instead of starting full.
+    val filled by animateFloatAsState(
+        targetValue = when (draft.step) {
+            SetupStep.WELCOME, SetupStep.WAYS_IN -> 0f
+            SetupStep.BASICS -> 1f
+            SetupStep.ACCOUNTS -> 2f
+            SetupStep.GET_SET, SetupStep.FINISH -> 3f
+        },
+        animationSpec = motionSpec { MotionRole.local() },
+        label = "steps",
+    )
+    // Whether the introduction is open over the welcome. Kept across rotation and a killed process by saved
+    // state (the pager keeps its own page) and never written to the setup draft, so reading a page is not taken
+    // for a setup in progress.
+    var introducing by rememberSaveable { mutableStateOf(false) }
+    val toWays = {
+        introducing = false
+        setup.go(SetupStep.WAYS_IN)
+    }
+    val here: Any = if (draft.step == SetupStep.WELCOME && introducing) INTRODUCTION else draft.step
+    // What Back goes to, drawn beneath the page while the gesture lasts.
+    val before: Any? = when (draft.step) {
+        SetupStep.WELCOME -> SetupStep.WELCOME.takeIf { introducing }
+        // With ledgers already, Back leaves setup, and what it goes to is not composed.
+        SetupStep.WAYS_IN -> SetupStep.WELCOME.takeIf { actions.onCancel == null }
+        SetupStep.BASICS -> SetupStep.WAYS_IN
+        SetupStep.ACCOUNTS -> SetupStep.BASICS
+        SetupStep.GET_SET -> SetupStep.ACCOUNTS
+        SetupStep.FINISH -> SetupStep.GET_SET.takeIf { creation !is Creation.Working && creation !is Creation.Done }
+    }
+    BackLayers(remember { BackDrag() }, here, before, modifier) { shown ->
+        when (shown) {
+            INTRODUCTION -> IntroductionPages(
+                stringResource(R.string.set_up_a_ledger), onDone = toWays, onLeave = { introducing = false },
+                modifier = Modifier, skipLabel = stringResource(R.string.skip_to_setup), onSkip = toWays,
+            )
+            SetupStep.WELCOME -> WelcomePage(
+                resumable = setup.resumable,
+                onContinue = { if (setup.resumable) toWays() else introducing = true },
+                onAlreadyKeepOne = toWays,
+                modifier = Modifier,
+            )
+            SetupStep.WAYS_IN -> WaysInPage(
+                draft = draft,
+                onName = { name -> update { it.copy(name = name) } },
+                onLocale = { value -> update { it.copy(locale = value.trim()) } },
+                onFiscalYearEnd = { value -> update { it.copy(fiscalYearEnd = value.trim().ifEmpty { null }) } },
+                onBack = actions.onCancel ?: { setup.go(SetupStep.WELCOME) },
+                backLabel = stringResource(
+                    if (actions.onCancel != null) {
+                        R.string.onboarding_back_ledgers_cd
+                    } else {
+                        R.string.onboarding_back_welcome_cd
+                    },
+                ),
+                onSetUp = { setup.go(SetupStep.BASICS) },
+                actions = actions,
+                modifier = Modifier,
+                busyMessage = busyMessage,
+                trash = trash,
+                remoteNote = remoteNote,
+            )
+            SetupStep.BASICS -> SetupPage(
+                step = 1, title = stringResource(R.string.the_basics),
+                onBack = { setup.go(SetupStep.WAYS_IN) },
+                primaryLabel = stringResource(R.string.onboarding_next),
+                onPrimary = { setup.go(SetupStep.ACCOUNTS) },
+                primaryEnabled = draft.basicsReady(),
+                modifier = Modifier,
+                filled = { filled },
+            ) { BasicsStep(draft, update) }
+            SetupStep.ACCOUNTS -> SetupPage(
+                step = 2, title = stringResource(R.string.accounts),
+                onBack = { setup.go(SetupStep.BASICS) },
+                primaryLabel = stringResource(R.string.onboarding_next),
+                onPrimary = { setup.go(SetupStep.GET_SET) },
+                primaryEnabled = draft.accountsReady(),
+                modifier = Modifier,
+                filled = { filled },
+            ) { AccountsStep(draft, update) }
+            SetupStep.GET_SET -> SetupPage(
+                step = 3, title = stringResource(R.string.get_set),
+                onBack = { setup.go(SetupStep.ACCOUNTS) },
+                primaryLabel = stringResource(R.string.onboarding_create_ledger),
+                onPrimary = { setup.go(SetupStep.FINISH); actions.onCreate() },
+                primaryEnabled = draft.unreadableOpening.isEmpty(),
+                modifier = Modifier,
+                filled = { filled },
+            ) { GetSetStep(draft, update, themeChoice, actions, notificationsGranted) }
+            SetupStep.FINISH -> FinishPage(
+                creation = creation,
+                onBack = {
+                    if (creation !is Creation.Working && creation !is Creation.Done) setup.go(SetupStep.GET_SET)
                 },
-            ),
-            onSetUp = { setup.go(SetupStep.BASICS) },
-            actions = actions,
-            modifier = modifier,
-            busyMessage = busyMessage,
-            trash = trash,
-            remoteNote = remoteNote,
-        )
-        SetupStep.BASICS -> SetupPage(
-            step = 1, title = stringResource(R.string.the_basics),
-            onBack = { setup.go(SetupStep.WAYS_IN) },
-            primaryLabel = stringResource(R.string.onboarding_next),
-            onPrimary = { setup.go(SetupStep.ACCOUNTS) },
-            primaryEnabled = draft.basicsReady(),
-            modifier = modifier,
-        ) { BasicsStep(draft, update) }
-        SetupStep.ACCOUNTS -> SetupPage(
-            step = 2, title = stringResource(R.string.accounts),
-            onBack = { setup.go(SetupStep.BASICS) },
-            primaryLabel = stringResource(R.string.onboarding_next),
-            onPrimary = { setup.go(SetupStep.GET_SET) },
-            primaryEnabled = draft.accountsReady(),
-            modifier = modifier,
-        ) { AccountsStep(draft, update) }
-        SetupStep.GET_SET -> SetupPage(
-            step = 3, title = stringResource(R.string.get_set),
-            onBack = { setup.go(SetupStep.ACCOUNTS) },
-            primaryLabel = stringResource(R.string.onboarding_create_ledger),
-            onPrimary = { setup.go(SetupStep.FINISH); actions.onCreate() },
-            primaryEnabled = draft.unreadableOpening.isEmpty(),
-            modifier = modifier,
-        ) { GetSetStep(draft, update, themeChoice, actions, notificationsGranted) }
-        SetupStep.FINISH -> FinishPage(
-            creation = creation,
-            onBack = {
-                if (creation !is Creation.Working && creation !is Creation.Done) setup.go(SetupStep.GET_SET)
-            },
-            onRetry = actions.onCreate,
-            onDefaults = actions.onCreateWithDefaults,
-            onFinish = actions.onFinish,
-            modifier = modifier,
-        )
+                onRetry = actions.onCreate,
+                onDefaults = actions.onCreateWithDefaults,
+                onFinish = actions.onFinish,
+                modifier = Modifier,
+            )
+        }
     }
 }
 
-private fun SetupDraft.basicsReady() = name.isNotBlank() && fiscalYearEndReadable &&
+private fun SetupDraft.basicsReady() = name.isNotBlank() && fiscalYearEndReadable && localeReadable &&
+    tolerancesReadable &&
     io.github.pintofi.beanbook.core.domain.CommodityName.isValid(mainCurrency.trim().uppercase())
 
 private fun SetupDraft.accountsReady() = accounts.any { it.on && it.name.startsWith("Assets:") }
@@ -254,7 +285,25 @@ private fun WelcomePage(
                 .padding(horizontal = 24.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            WelcomeHeader(mark = { ArrivingMark() })
+            ArrivingMark()
+            // The name fits its line at any text size rather than breaking inside the word.
+            Text(
+                stringResource(R.string.beanbook),
+                style = MaterialTheme.typography.displayMediumEmphasized,
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(
+                    minFontSize = 20.sp,
+                    maxFontSize = MaterialTheme.typography.displayMediumEmphasized.fontSize,
+                    stepSize = 1.sp,
+                ),
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                stringResource(R.string.welcome_tagline),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            WelcomeExample()
             WhatThisIs()
             if (!resumable) {
                 WelcomeRow(
@@ -287,6 +336,8 @@ private fun WelcomePage(
 private fun WaysInPage(
     draft: SetupDraft,
     onName: (String) -> Unit,
+    onLocale: (String) -> Unit,
+    onFiscalYearEnd: (String) -> Unit,
     onBack: () -> Unit,
     backLabel: String,
     onSetUp: () -> Unit,
@@ -296,7 +347,7 @@ private fun WaysInPage(
     trash: ProjectTrash = ProjectTrash(),
     remoteNote: String? = null,
 ) {
-    BackHandler(onBack = onBack)
+    ledgerBack(enabled = true, preview = true, onBack = onBack)
     Column(modifier = modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, end = 16.dp),
@@ -305,6 +356,7 @@ private fun WaysInPage(
             IconButton(
                 onClick = onBack,
                 modifier = Modifier.semantics { contentDescription = backLabel },
+                shapes = IconButtonDefaults.shapes(),
             ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
             Text(stringResource(R.string.add_a_ledger), style = MaterialTheme.typography.titleLarge)
         }
@@ -314,6 +366,7 @@ private fun WaysInPage(
                 .verticalScroll(rememberScrollState())
                 .readableMeasureCentred(),
         ) {
+            val askedAnswered = draft.name.isNotBlank() && draft.localeReadable && draft.fiscalYearEndReadable
             // The same folios as the project list, which has the same three jobs: start one,
             // bring one in, and (here) connect a server.
             FolioPage {
@@ -327,19 +380,60 @@ private fun WaysInPage(
                                 label = { Text(stringResource(R.string.name)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
+                                placeholder = { Text(stringResource(R.string.hint_ledger_name)) },
+                            )
+                            OutlinedTextField(
+                                value = draft.locale,
+                                onValueChange = onLocale,
+                                label = { Text(stringResource(R.string.setup_locale)) },
+                                singleLine = true,
+                                isError = !draft.localeReadable,
+                                supportingText = { Text(stringResource(R.string.setup_locale_hint)) },
+                                trailingIcon = {
+                                    HelpAction(
+                                        HelpLink(LOCALE_FORMATS_URL, topic = ""),
+                                        stringResource(R.string.help_locale_describe),
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                placeholder = { Text(stringResource(R.string.hint_locale)) },
+                            )
+                            OutlinedTextField(
+                                value = draft.fiscalYearEnd.orEmpty(),
+                                onValueChange = onFiscalYearEnd,
+                                label = { Text(stringResource(R.string.financial_year_ends_mm_dd)) },
+                                singleLine = true,
+                                isError = !draft.fiscalYearEndReadable,
+                                supportingText = { Text(stringResource(R.string.setup_fiscal_hint)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                placeholder = { Text(stringResource(R.string.hint_year_end)) },
                             )
                             Hint(stringResource(R.string.onboarding_start_new_hint))
-                            Button(
-                                onClick = onSetUp,
-                                enabled = draft.name.isNotBlank(),
+                            // Both start the same setup; the plain one skips the questions. Side by side where
+                            // both labels fit at the current text size, one above the other where they do not.
+                            val least = with(LocalDensity.current) { 136.sp.toDp() }
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                            ) { Text(stringResource(R.string.set_it_up)) }
-                            // Both start the same setup; the plain one skips the questions.
-                            OutlinedButton(
-                                onClick = actions.onCreateWithDefaults,
-                                enabled = draft.name.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text(stringResource(R.string.create_with_defaults)) }
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                val size = Modifier
+                                    .weight(1f)
+                                    .widthIn(min = least)
+                                    .heightIn(min = ButtonDefaults.MediumContainerHeight)
+                                Button(
+                                    onClick = onSetUp,
+                                    enabled = askedAnswered,
+                                    modifier = size,
+                                    shapes = ButtonDefaults.shapes(),
+                                ) { Text(stringResource(R.string.set_it_up)) }
+                                FilledTonalButton(
+                                    onClick = actions.onCreateWithDefaults,
+                                    enabled = askedAnswered,
+                                    modifier = size,
+                                    shapes = ButtonDefaults.shapes(),
+                                ) { Text(stringResource(R.string.create_with_defaults), textAlign = TextAlign.Center) }
+                            }
                         }
                     }
                 }
@@ -391,3 +485,5 @@ private fun notificationsAllowed(context: android.content.Context): Boolean =
             context,
             android.Manifest.permission.POST_NOTIFICATIONS,
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+private const val INTRODUCTION = "introduction"

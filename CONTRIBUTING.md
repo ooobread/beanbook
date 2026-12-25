@@ -91,7 +91,7 @@ It was checked with no wheels and no build Python present. Anything that builds 
 - **JDK 21.** The Kotlin toolchain is pinned to 21; the app compiles against Java 17 bytecode.
 - **Android SDK** with `compileSdk` 37.1. That platform package is named `platforms;android-37.1`
   rather than `android-37`, which trips people up.
-- **Gradle 9.9.3**, via the wrapper in this repository. Use `./gradlew`.
+- **Gradle 9.9.4**, via the wrapper in this repository. Use `./gradlew`.
 - **A host CPython 3.13.** Chaquopy runs pip with it at build time. It is a build tool, not the
   interpreter that ships in the APK.
 - **The two cross-built wheels**, `beancount` and `watchfiles`. Neither publishes an Android
@@ -201,7 +201,7 @@ cases load a ledger that uses a Fava plugin:
 
 ```bash
 pip install "beancount==3.2.3" "fava==1.30.15"
-python -m unittest discover -s engine-local/src/test/python
+python -m unittest discover -b -s engine-local/src/test/python
 python tools/gen-link-cases.py --check
 ```
 
@@ -264,10 +264,25 @@ than pass quietly:
   device. The grant is persistable, so only the first run opens the system picker. Android refuses to grant
   `Download` and the other shared collections, so create a folder in the picker and grant that one.
   `ScriptWithMissingModuleTest` needs a script pushed with `adb push commodities.py /data/local/tmp/`, and
-  `ZakatExtensionTest` needs network access.
+  `ZakatExtensionTest` needs `beancount_zakat.zip` pushed the same way, and network access.
 - `WheelFetcherTest`, `BeangrowOnDeviceTest`, and one case in `FavaExtensionTest` need network
   access, because they exercise the on-demand package installer and there is no other way to
   test it. `BeangrowOnDeviceTest` fetches 37 MB the first time and reuses it afterwards.
+
+`./gradlew :benchmark:connectedBenchmarkAndroidTest` times a cold start and a scroll of the release-like
+build. It times whatever ledger that install holds, and on an emulator needs
+`-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR`; emulator figures
+compare two builds on one machine and say nothing about a phone.
+If dependency verification refuses that task, build with `:app:assembleExpertBenchmark
+:benchmark:assembleBenchmark` and run the test APK directly:
+
+```bash
+adb install -r app/build/outputs/apk/expert/benchmark/app-expert-x86_64-benchmark.apk
+adb install -r -t -g benchmark/build/outputs/apk/benchmark/benchmark-benchmark.apk
+adb shell appops set io.github.pintofi.beanbook.benchmark MANAGE_EXTERNAL_STORAGE allow
+adb shell am instrument -w -e androidx.benchmark.suppressErrors EMULATOR -e no-isolated-storage true \
+  io.github.pintofi.beanbook.benchmark/androidx.test.runner.AndroidJUnitRunner
+```
 
 `ScreenshotTest` draws the main screens (Home, Journal, Balances, Documents, More, Add entry) in
 light and dark at normal and double text size and compares them with the pictures in
@@ -288,8 +303,8 @@ the site's, on an emulator, with one command each: `python3 tools/capture-screen
 (see `fixtures/site-screenshots/README.md` for what the emulator needs). Run both before a release, and after
 a change that you can see in them, and commit the new pictures with it. After the README pictures, run
 `python3 tools/build-tour.py`, which redraws the tour animation and the phones montage from them.
-`python3 tools/capture-widget.py` redraws the widget picture on the emulator. Only the Balance Sheet
-comparison in the README is made by hand. This is for a maintainer's release routine; a contributor
+`python3 tools/capture-widget.py` redraws the light and dark widget pictures on the emulator. Only the Balance Sheet
+comparison is made by hand. This is for a maintainer's release routine; a contributor
 changing a screen does not need to run it. `tools/check-site-screens.py`, which CI runs, warns when the app's screens have changed since the
 pictures were drawn; the warning does not fail the build.
 
@@ -327,7 +342,7 @@ backups, screenshots, or diagnostics.
 
 ## Project layout
 
-Seven Gradle modules, with the dependency direction described in
+Eight Gradle modules, with the dependency direction described in
 [docs/architecture.md](docs/architecture.md) §6:
 
 | Module | Contents |
@@ -339,6 +354,7 @@ Seven Gradle modules, with the dependency direction described in
 | `engine-remote` | Hardened client for a self-hosted Fava |
 | `scanner` | OpenCV document detection and the page pipeline |
 | `app` | Compose shell, with the `play` and `expert` flavors |
+| `benchmark` | On-device start and scroll timings of the release-like build; in no APK |
 
 The engine runs in its own process. That is deliberate and load-bearing for the licence
 position as well as for stability; `docs/architecture.md` §5 and §7.1 explain why.
@@ -360,7 +376,8 @@ or change should appear.
 ./gradlew --write-verification-metadata sha256 -Pbeancount.wheelDir="$HOME/tools/wheels" \
   :app:assembleExpertRelease :app:assemblePlayRelease :app:assembleExpertDebugAndroidTest \
   :app:assemblePlayDebugAndroidTest :app:lintPlayDebug :app:lintExpertDebug \
-  :app:testPlayDebugUnitTest :core-domain:test :core-data:test :core-engine:test detekt
+  :app:testPlayDebugUnitTest :core-domain:test :core-data:test :core-engine:test detekt \
+  :app:assembleExpertBenchmark :benchmark:assembleBenchmark
 ```
 
 The checksums are recorded the first time an artifact is seen, so they catch a later change to
@@ -368,12 +385,16 @@ an artifact, not one that was already wrong when first downloaded. Signatures ar
 
 ### Releasing
 
-A release is a tag, but the text is written before it. For version `x.y.z`:
+A release is a tag, but the text is written before it. Before step 1, read the tour pages (`tour_*` in `strings.xml`,
+laid out in `TourSheet.kt`), `docs/`, `site/` and the README against what the release changed, and fix what is
+stale: a change a person can see updates the pages that describe it in the same pull request, and this is the
+last check. For version `x.y.z`:
 
 1. Raise `versionName` and `versionCode` in `app/build.gradle.kts` (the code by one). For `x.y.0`, also replace
-   `NEW_FEATURES` in `app/.../about/NewFeatures.kt` with this release's page: its strings and pictures (taken
-   from `tools/capture-screens.py`, on the sample ledger only), and delete the previous page's. The
-   unit test `NewFeaturesTest` fails without it.
+   `NEW_FEATURES` in `app/.../about/NewFeatures.kt` with this release's page: its strings go in `strings.xml`,
+   and each feature gets a specimen in `NewFeatureSpecimens.kt`, drawn with the app's own components and
+   invented values, never with real ledger data. Delete the previous page's strings and specimens. A release
+   with nothing to show sets an empty list. The unit test `NewFeaturesTest` fails without one or the other.
 2. Move the `[Unreleased]` entries of `CHANGELOG.md` under a new `## [x.y.z] - YYYY-MM-DD`
    heading, newest version first, and leave `[Unreleased]` empty at the top. The file follows
    [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning. Group

@@ -2,19 +2,21 @@ package io.github.pintofi.beanbook.app.ui
 
 import io.github.pintofi.beanbook.app.R
 import androidx.compose.ui.res.stringResource
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,20 +24,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.ui.theme.Measure
+import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
 import io.github.pintofi.beanbook.core.engine.EngineStatus
 import io.github.pintofi.beanbook.engine.remote.RemoteAddress
 import io.github.pintofi.beanbook.engine.remote.RemoteException
 import io.github.pintofi.beanbook.engine.remote.RemoteFailure
 import io.github.pintofi.beanbook.engine.remote.ServerCapabilities
-import io.github.pintofi.beanbook.app.ui.theme.Measure
-import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.LinkOff
 
 /**
  * What an `http://` address actually means, said plainly and before the fact.
@@ -140,25 +140,19 @@ fun RemoteScreen(
                     stringResource(R.string.remote_connecting),
                     modifier = Modifier.padding(horizontal = Measure.indent),
                 )
-            is EngineStatus.Serving ->
-                Notice(NoticeTone.QUIET) {
-                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        StampMark(
-                            LedgerMark.CLEARED,
-                            decorative = true,
-                            modifier = Modifier.padding(end = Measure.snug),
-                        )
-                        Text(
-                            capabilities?.localized() ?: stringResource(R.string.remote_connected_plain),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
+            is EngineStatus.Serving -> {
+                val connected: @Composable () -> Unit = {
+                    Text(
+                        capabilities?.localized() ?: stringResource(R.string.remote_connected_plain),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                     Text(
                         stringResource(R.string.remote_reports_from_server),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (savedAddress != null) AddressHero(savedAddress) { connected() } else PageHero { connected() }
+            }
             is EngineStatus.Failed ->
                 Notice(NoticeTone.PROBLEM) {
                     Text(
@@ -190,8 +184,12 @@ fun RemoteScreen(
                         Button(
                             onClick = onRetryPending,
                             modifier = Modifier.semantics { contentDescription = retryCd },
+                            shapes = ButtonDefaults.shapes(),
                         ) { Text(stringResource(R.string.try_again)) }
-                        OutlinedButton(onClick = onDiscardPending) { Text(stringResource(R.string.discard_it)) }
+                        TonalButton(
+                            onClick = onDiscardPending,
+                            shapes = ButtonDefaults.shapes(),
+                        ) { Text(stringResource(R.string.discard_it)) }
                     }
                 }
             }
@@ -231,6 +229,7 @@ fun RemoteScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .semantics { contentDescription = usernameCd },
+                        placeholder = { Text(stringResource(R.string.hint_username)) },
                     )
                     PasswordField(
                         value = secret,
@@ -256,6 +255,7 @@ fun RemoteScreen(
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
                 .semantics { contentDescription = connectCd },
+            shapes = ButtonDefaults.shapes(),
         ) {
             Text(
                 stringResource(

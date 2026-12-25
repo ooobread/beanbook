@@ -3,24 +3,27 @@ package io.github.pintofi.beanbook.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,18 +38,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.labelRes
 import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme
 import io.github.pintofi.beanbook.app.ui.theme.LedgerType
 import io.github.pintofi.beanbook.app.ui.theme.Measure
+import io.github.pintofi.beanbook.app.ui.theme.asAmount
 import io.github.pintofi.beanbook.app.ui.theme.readableMeasure
 import io.github.pintofi.beanbook.core.domain.AccountNode
 import io.github.pintofi.beanbook.core.domain.AccountTree
@@ -54,6 +60,7 @@ import io.github.pintofi.beanbook.core.domain.Amount
 import io.github.pintofi.beanbook.core.domain.LedgerSnapshot
 import io.github.pintofi.beanbook.core.domain.LedgerSummary
 import io.github.pintofi.beanbook.core.domain.Valuation
+import io.github.pintofi.beanbook.core.domain.shareOfParent
 
 // The account balances surface, split out of LedgerScreens.kt.
 
@@ -89,19 +96,11 @@ fun BalancesScreen(
         // stays on the page -- it is the one typed while reading -- and the period and the tags
         // move behind one button that says how many are on.
         val extra = activeFilterCount()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Measure.gutter, vertical = Measure.snug),
-            horizontalArrangement = Arrangement.spacedBy(Measure.snug),
-            verticalAlignment = Alignment.Top,
-        ) {
-            FiltersButton(
-                active = extra,
-                onClick = { filtering = true },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        SearchRow(
+            active = extra,
+            onFilters = { filtering = true },
+            modifier = Modifier.padding(horizontal = Measure.gutter, vertical = Measure.snug),
+        ) { place -> AccountSearch(snapshot, basis, place) }
         LedgerFilterBar()
         val basisDescriptions = Valuation.entries.associateWith {
             stringResource(R.string.balances_show_cd, stringResource(it.labelRes()))
@@ -114,8 +113,9 @@ fun BalancesScreen(
                 onView = shared::setView,
                 account = shared.filter.account,
                 onAccount = shared::setAccount,
-                query = shared.filter.query,
-                onQuery = shared::setQuery,
+                payee = shared.filter.payee,
+                onPayee = shared::setPayee,
+                payeeSuggestions = offeredPayees(snapshot),
                 tagSuggestions = tagChoices,
                 accountSuggestions = snapshot.accounts.map { it.name },
                 onDismiss = { filtering = false },
@@ -142,86 +142,147 @@ fun BalancesScreen(
         // Room at the end for the floating action button, which draws over the list rather
         // than beside it. Without this the last row's figures sit under the FAB — the cost a
         // FAB always carries, and one the surfaces it appears on have to pay.
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().readableMeasure(),
-            contentPadding = PaddingValues(bottom = Measure.actionClearance),
-        ) {
-            if (snapshot.hasErrors) {
-                item { ErrorBanner(snapshot.errors) }
-            }
-            if (shared.filter.view.isActive || shared.filter.query.isNotBlank()) {
-                item(key = "tagNotice") {
-                    Text(
-                        text = stringResource(
-                            if (shared.filter.query.isNotBlank()) {
-                                R.string.balances_search_notice
-                            } else {
-                                R.string.balances_fava_notice
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = Measure.gutter, vertical = Measure.snug),
-                    )
+        // A ledger's table: account names and figures that read left to right in every language.
+        // Mirrored, the figures no longer lined up and the branch rule ran into them.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().readableMeasure(),
+                contentPadding = PaddingValues(bottom = Measure.actionClearance),
+            ) {
+                if (snapshot.hasErrors) {
+                    item { ErrorBanner(snapshot.errors) }
                 }
-            }
-            roots.forEach { root ->
-                val accounts = source
-                    .filter { it.name == root || it.name.startsWith("$root:") }
-                    .filter { needle.isEmpty() || it.name.contains(needle, ignoreCase = true) }
-                if (accounts.isEmpty()) return@forEach
-
-                val tree = AccountTree.of(accounts, root)
-                // A filter is a search, and a search that hides its own results behind a
-                // fold has not answered anything: while one is typed every branch is open.
-                val open = needle.isNotEmpty() || shared.filter.isActive
-                val rows = mutableListOf<AccountNode>()
-                fun collect(nodes: List<AccountNode>) {
-                    nodes.forEach { node ->
-                        rows += node
-                        if (open || node.name in expanded) collect(node.children)
+                if (shared.filter.view.isActive || shared.filter.query.isNotBlank()) {
+                    item(key = "tagNotice") {
+                        Text(
+                            text = stringResource(
+                                if (shared.filter.query.isNotBlank()) {
+                                    R.string.balances_search_notice
+                                } else {
+                                    R.string.balances_fava_notice
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = Measure.gutter, vertical = Measure.snug),
+                        )
                     }
                 }
-                collect(tree)
+                roots.forEach { root ->
+                    val accounts = source
+                        .filter { it.name == root || it.name.startsWith("$root:") }
+                        .filter { needle.isEmpty() || it.name.contains(needle, ignoreCase = true) }
+                    if (accounts.isEmpty()) return@forEach
 
-                item(key = "header-$root") {
-                    // The header totals the accounts *shown*, not the whole root: a total
-                    // that ignored the filter would be a different number from the rows
-                    // under it, which reads as an arithmetic error.
-                    RootHeader(
-                        root = root,
-                        totals = if (needle.isEmpty() && shared.filter.query.isBlank()) {
-                            snapshot.totalFor(root, basis::of)
-                        } else {
-                            LedgerSummary.sumByCurrency(accounts.flatMap { basis.of(it) })
-                        },
-                        expanded = open || root in expanded,
-                        onToggle = { if (root in expanded) expanded.remove(root) else expanded.add(root) },
-                        format = snapshot.format,
-                        operating = snapshot.operatingCurrencies,
-                    )
-                }
-                if (open || root in expanded) {
-                    items(rows, key = { it.name }) { node ->
-                        AccountRow(
-                            // No placement animation: opening a branch slid the rows
-                            // below it down while the new rows appeared at once in the space
-                            // they were still leaving, so the two overlapped mid-move.
-                            node = node,
-                            basis = basis,
-                            expanded = open || node.name in expanded,
-                            onToggle = {
-                                if (node.name in expanded) {
-                                    expanded.remove(node.name)
-                                } else {
-                                    expanded.add(node.name)
-                                }
+                    val tree = AccountTree.of(accounts, root)
+                    // A filter is a search, and a search that hides its own results behind a
+                    // fold has not answered anything: while one is typed every branch is open.
+                    val open = needle.isNotEmpty() || shared.filter.isActive
+                    val rows = mutableListOf<AccountNode>()
+                    fun collect(nodes: List<AccountNode>) {
+                        nodes.forEach { node ->
+                            rows += node
+                            if (open || node.name in expanded) collect(node.children)
+                        }
+                    }
+                    collect(tree)
+                    // What each row is a part of: its parent's branch, or the whole tree for a first level.
+                    val byName = rows.associateBy { it.name }
+                    val rootTotals = LedgerSummary.sumByCurrency(accounts.flatMap { basis.of(it) })
+
+                    item(key = "header-$root") {
+                        // The header totals the accounts *shown*, not the whole root: a total
+                        // that ignored the filter would be a different number from the rows
+                        // under it, which reads as an arithmetic error.
+                        RootHeader(
+                            root = root,
+                            totals = if (needle.isEmpty() && shared.filter.query.isBlank()) {
+                                snapshot.totalFor(root, basis::of)
+                            } else {
+                                LedgerSummary.sumByCurrency(accounts.flatMap { basis.of(it) })
                             },
+                            expanded = open || root in expanded,
+                            onToggle = { if (root in expanded) expanded.remove(root) else expanded.add(root) },
                             format = snapshot.format,
                             operating = snapshot.operatingCurrencies,
                         )
                     }
+                    if (open || root in expanded) {
+                        items(rows, key = { it.name }) { node ->
+                            AccountRow(
+                                // No placement animation: opening a branch slid the rows
+                                // below it down while the new rows appeared at once in the space
+                                // they were still leaving, so the two overlapped mid-move.
+                                node = node,
+                                basis = basis,
+                                expanded = open || node.name in expanded,
+                                onToggle = {
+                                    if (node.name in expanded) {
+                                        expanded.remove(node.name)
+                                    } else {
+                                        expanded.add(node.name)
+                                    }
+                                },
+                                format = snapshot.format,
+                                operating = snapshot.operatingCurrencies,
+                                parent = byName[node.name.substringBeforeLast(':')]?.subtotal(basis::of) ?: rootTotals,
+                            )
+                        }
+                    }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Balances' search, the same pill as Home's: each account whose name holds the words, with the figure its row
+ * in the tree shows. It only looks; the tree underneath and the shared filter are left as they were.
+ */
+@Composable
+private fun AccountSearch(snapshot: LedgerSnapshot, basis: Valuation, modifier: Modifier) {
+    SearchPill(
+        modifier = modifier,
+        describe = stringResource(R.string.search_accounts),
+        placeholder = stringResource(R.string.search_accounts),
+    ) { query, _ ->
+        val nodes = remember(snapshot.accounts, snapshot.accountNames) {
+            val open = snapshot.accounts.filterNot { it.isClosed && it.positions.all { p -> p.number.signum() == 0 } }
+            fun flat(node: AccountNode): List<AccountNode> = listOf(node) + node.children.flatMap(::flat)
+            snapshot.accountNames.roots.flatMap { AccountTree.of(open, it) }.flatMap(::flat)
+        }
+        val found = remember(nodes, query) { nodes.filter { it.name.contains(query.trim(), ignoreCase = true) } }
+        if (found.isEmpty()) {
+            NoMatch(stringResource(R.string.no_account_matches))
+        }
+        SearchResults {
+            itemsIndexed(found, key = { _, node -> node.name }) { index, node ->
+                val figures = io.github.pintofi.beanbook.core.domain.HeadlineFigures.of(
+                    node.subtotal(basis::of).map { snapshot.format.signed(it, node.name) },
+                    snapshot.operatingCurrencies,
+                    max = if (node.hasChildren) {
+                        io.github.pintofi.beanbook.core.domain.HeadlineFigures.DEFAULT_LINES
+                    } else {
+                        Int.MAX_VALUE
+                    },
+                )
+                LabelAndFigures(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .resultRow(index, found.size)
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = Measure.snug, vertical = Measure.snug)
+                        .semantics(mergeDescendants = true) {},
+                    label = {
+                        // Read out as written, without the break points the drawn name carries.
+                        Text(
+                            breakableAccount(node.name),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.semantics { contentDescription = node.name },
+                        )
+                    },
+                    figures = { FigureColumn(figures = figures, format = snapshot.format, style = LedgerType.row) },
+                )
             }
         }
     }
@@ -320,14 +381,14 @@ private fun LabelAndFigures(
     if (large) {
         Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Measure.tight)) {
             label()
-            androidx.compose.foundation.layout.Box(
+            Box(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.CenterEnd,
             ) { figures() }
         }
     } else {
         Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.foundation.layout.Box(
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = Measure.gap),
@@ -357,7 +418,7 @@ private fun FigureColumn(
         if (figures.shown.isEmpty()) {
             Text(
                 "—",
-                style = style.merge(io.github.pintofi.beanbook.app.ui.theme.AmountTextStyle),
+                style = style.asAmount(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.semantics { contentDescription = noBalanceCd },
             )
@@ -387,6 +448,8 @@ private fun AccountRow(
     onToggle: () -> Unit,
     format: io.github.pintofi.beanbook.core.domain.LedgerFormat,
     operating: List<String>,
+    /** What this account is a part of, for the length of the line under it. */
+    parent: List<Amount>,
 ) {
     // A parent shows what its whole branch holds, so folding it hides rows rather than
     // money. A leaf shows its own balance, which is the same figure by definition. A parent
@@ -454,6 +517,13 @@ private fun AccountRow(
         },
         figures = { FigureColumn(figures = figures, format = format, style = LedgerType.row) },
     )
-    LedgerHairline(Modifier.padding(start = Measure.gutter + Measure.rule + Measure.gap))
+    val share = shareOfParent(node.subtotal(basis::of), parent, operating.firstOrNull())
+    Box(Modifier.padding(start = Measure.gutter + Measure.rule + Measure.gap)) {
+        LedgerHairline()
+        // Not at the whole: an only child's full line would read as a heavy divider.
+        if (share != null && share < java.math.BigDecimal.ONE) {
+            Box(Modifier.fillMaxWidth(share.toFloat()).height(Measure.rule).background(BeancountTheme.ledger.rule))
+        }
+    }
 }
 

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="texts_heading">银行短信</string>
+    <string name="texts_note">Beanbook 仅读取你列出发送方的短信，并自动跳过含验证码的短信。提取的金额、收款方与日期最多暂存 7 天，原始短信绝不保留。</string>
+    <string name="texts_switch">读取银行短信</string>
+    <!-- 应用信息、允许受限设置、权限、短信与通知使用权为 Android 系统原生名称。 -->
+    <string name="texts_refused">尚未授予短信权限。请在“应用信息”右上角菜单中先选择“允许受限设置”（如有），再到“权限”中开启“短信”。</string>
+    <string name="texts_sender_label">发送方名称或号码</string>
+    <string name="texts_sender_hint">例如 95588 或 招商银行</string>
+    <string name="texts_sender_invalid">请输入不超过 30 个字符的名称或号码。</string>
+    <string name="texts_sender_add">添加</string>
+    <string name="texts_sender_remove">移除 %1$s</string>
+    <string name="texts_sender_full">最多可添加 %1$d 个发送方。</string>
+    <string name="consent_turn_on">开启</string>
+    <string name="consent_not_now">暂不</string>
+    <string name="texts_consent_title">开启读取银行短信？</string>
+    <string name="texts_consent_body">Beanbook 仅读取你指定发送方的短信，并自动跳过含验证码的短信。系统仅暂存提取出的金额、收款方与日期，最多保留 7 天，或在你添加/忽略后立即清除。</string>
+    <string name="texts_consent_note">Beanbook 不会向外部发送任何短信内容。随时可关闭此开关，或在“应用信息 → 权限”中撤销短信权限。</string>
+    <string name="apps_consent_title">开启读取银行应用通知？</string>
+    <string name="apps_consent_body">Beanbook 仅解析你所选应用的通知，并自动跳过含验证码的通知。系统仅暂存提取出的金额、收款方与日期，最多保留 7 天，或在你添加/忽略后立即清除。</string>
+    <string name="apps_consent_note">接下来 Android 会引导你授予“通知使用权”。随时可关闭此开关，或在系统该页面中关闭 Beanbook。</string>
+    <string name="tour_entry_files">选择每类分录默认保存的文件。模板、短信解析布局以及读取银行短信和通知（默认关闭，需手动开启）也都在这里。</string>
+    <string name="apps_heading">银行应用通知</string>
+    <string name="apps_note">Beanbook 仅解析你所选应用的通知，并自动跳过含验证码的通知。提取的金额、收款方与日期最多暂存 7 天，原始通知绝不保留。</string>
+    <string name="apps_switch">读取应用通知</string>
+    <string name="apps_access">请在“通知使用权”中允许 Beanbook。若 Android 提示受限设置，请先在“应用信息”右上角菜单中选择“允许受限设置”。</string>
+    <string name="capture_app_info">应用信息</string>
+    <string name="apps_access_open">通知使用权</string>
+    <!-- 已选应用数量与上限 -->
+    <string name="apps_count">已选 %1$d / %2$d 个</string>
+    <string name="apps_no_match">没有匹配的应用。</string>
+    <string name="apps_choose">选择应用</string>
+    <string name="apps_search">搜索应用</string>
+    <string name="apps_done">完成</string>
+    <string name="apps_remove">移除 %1$s</string>
+    <string name="apps_full">最多可选择 %1$d 个应用。</string>
+</resources>

@@ -1,47 +1,59 @@
 package io.github.pintofi.beanbook.app.ui
 
-import io.github.pintofi.beanbook.app.R
-
-import androidx.compose.ui.res.stringResource
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Row
-import io.github.pintofi.beanbook.core.domain.ViewRequest
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.clearFocusOnBlankTap
 import io.github.pintofi.beanbook.app.ui.theme.BeanbookShape
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.core.domain.AccountSuggestions
+import io.github.pintofi.beanbook.core.domain.EntryFilter
 import io.github.pintofi.beanbook.core.domain.LedgerSnapshot
+import io.github.pintofi.beanbook.core.domain.ViewRequest
+import io.github.pintofi.beanbook.core.domain.matchCount
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /*
  * The filters Home, Journal and Balances share, written once: the Filters button, the sheet it
@@ -49,13 +61,13 @@ import io.github.pintofi.beanbook.core.domain.LedgerSnapshot
  * amounts are asked of Fava in the engine; the search and the account name narrow what is listed.
  */
 
-/** How many of the filters are on: period, text, tags, amounts (one), account and search. */
+/** How many of the filters in the sheet are on: period, text, tags, amounts (one), payee and account. */
 @Composable
 internal fun activeFilterCount(): Int {
     val filter = ledgerFilter().filter
     val view = filter.view
     return listOf(
-        view.time, view.text, view.tags, view.amount, filter.account, filter.query,
+        view.time, view.text, view.tags, view.amount, filter.account, filter.payee,
     ).count { it.isNotBlank() }
 }
 
@@ -69,6 +81,15 @@ internal fun offeredTags(snapshot: LedgerSnapshot?, given: List<String>? = null)
         }
     }
 
+/** The payees the ledger has, most recent first, each once. */
+@Composable
+internal fun offeredPayees(snapshot: LedgerSnapshot?): List<String> =
+    remember(snapshot?.journal) {
+        snapshot?.journal.orEmpty().mapNotNull { it.payee?.takeIf(String::isNotBlank) }.distinct()
+    }
+
+private val SEARCH_MIN_WIDTH = 160.dp
+
 /**
  * The search box, the Filters button beside it, what is on, and the period: the top of Home and
  * Journal. Balances has its own box (it searches accounts) and uses the same button, line and sheet.
@@ -79,21 +100,62 @@ internal fun EntryFilterBar(
     modifier: Modifier = Modifier,
     inset: Dp = Measure.gutter,
     tagSuggestions: List<String>? = null,
+    /** False while a list scrolled down wants the room; the chips of what is on stay. */
+    showRow: Boolean = true,
+    onRowFocus: (Boolean) -> Unit = {},
+    /** In place of the search box, where a screen searches its own way. It takes the box's place in the row. */
+    search: (@Composable (Modifier) -> Unit)? = null,
+    /** Whether the sheet may say how many entries it will show: only over a list of them that nothing else narrows. */
+    countable: Boolean = false,
 ) {
     val shared = ledgerFilter()
     val query = shared.filter.query
     var filtering by rememberSaveable { mutableStateOf(false) }
+    val clearSearch = stringResource(R.string.clear_search)
+    val searchDescribed = stringResource(R.string.search_entries_describe)
     Column(modifier = modifier) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = inset, vertical = Measure.snug),
-            horizontalArrangement = Arrangement.spacedBy(Measure.snug),
-            verticalAlignment = Alignment.Top,
-        ) {
-            FiltersButton(
+        LedgerReveal(visible = showRow) {
+            SearchRow(
                 active = activeFilterCount(),
-                onClick = { filtering = true },
-                modifier = Modifier.fillMaxWidth(),
-            )
+                onFilters = { filtering = true },
+                modifier = Modifier
+                    .onFocusChanged { onRowFocus(it.hasFocus) }
+                    .padding(horizontal = inset, vertical = Measure.snug),
+            ) { place ->
+                if (search != null) {
+                    search(place)
+                } else {
+                    TextField(
+                        value = query,
+                        onValueChange = shared::setQuery,
+                        placeholder = { Text(stringResource(R.string.search_entries), maxLines = 1) },
+                        singleLine = true,
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        trailingIcon = if (query.isEmpty()) {
+                            null
+                        } else {
+                            {
+                                IconButton(
+                                    onClick = { shared.setQuery("") },
+                                    modifier = Modifier.semantics { contentDescription = clearSearch },
+                                    shapes = IconButtonDefaults.shapes(),
+                                ) { Icon(Icons.Filled.Close, contentDescription = null) }
+                            }
+                        },
+                        // Material's own search shape and colours, as on the search bar of Home and Balances. Not
+                        // the search bar itself, which opens a full screen: this one narrows the list in place.
+                        shape = SearchBarDefaults.inputFieldShape,
+                        // The fill and the missing underline are what the search bar draws around these.
+                        colors = SearchBarDefaults.inputFieldColors().copy(
+                            focusedContainerColor = SearchBarDefaults.colors().containerColor,
+                            unfocusedContainerColor = SearchBarDefaults.colors().containerColor,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                        ),
+                        modifier = place.semantics { contentDescription = searchDescribed },
+                    )
+                }
+            }
         }
         LedgerFilterBar(inset = inset)
     }
@@ -103,20 +165,45 @@ internal fun EntryFilterBar(
             onView = shared::setView,
             account = shared.filter.account,
             onAccount = shared::setAccount,
-            query = query,
-            onQuery = shared::setQuery,
+            payee = shared.filter.payee,
+            onPayee = shared::setPayee,
+            payeeSuggestions = offeredPayees(snapshot),
             tagSuggestions = offeredTags(snapshot, tagSuggestions),
             accountSuggestions = snapshot?.accounts.orEmpty().map { it.name },
             onDismiss = { filtering = false },
+            countable = countable,
         )
+    }
+}
+
+/**
+ * A search box and the Filters button on one line, the same on Home, Journal and Balances. At large text the box
+ * keeps its width and Filters moves to the line below.
+ */
+@Composable
+internal fun SearchRow(
+    active: Int,
+    onFilters: () -> Unit,
+    modifier: Modifier = Modifier,
+    search: @Composable (Modifier) -> Unit,
+) {
+    val searchMinWidth = SEARCH_MIN_WIDTH * LocalDensity.current.fontScale
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Measure.snug),
+        verticalArrangement = Arrangement.spacedBy(Measure.snug),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        search(Modifier.weight(1f).width(searchMinWidth))
+        FiltersButton(active = active, onClick = onFilters)
     }
 }
 
 /**
  * The button that opens the period and tag filters, saying how many are on.
  *
- * Tonal while any is on, outlined while none is, and the count is in the words as well as on
- * the badge: "Filters, 2 on".
+ * A pill as tall as the search box beside it: the box's colour while none is on, the accent while any is, and
+ * the count is in the words: "Filters · 2".
  */
 @Composable
 internal fun FiltersButton(active: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -138,25 +225,19 @@ internal fun FiltersButton(active: Int, onClick: () -> Unit, modifier: Modifier 
         )
         Text(labelText)
     }
-    if (active == 0) {
-        androidx.compose.material3.OutlinedButton(
-            onClick = onClick,
-            shape = io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.control,
-            modifier = modifier
-                .heightIn(min = 56.dp)
-                .semantics { contentDescription = describe },
-            content = content,
-        )
-    } else {
-        androidx.compose.material3.FilledTonalButton(
-            onClick = onClick,
-            shape = io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.control,
-            modifier = modifier
-                .heightIn(min = 56.dp)
-                .semantics { contentDescription = describe },
-            content = content,
-        )
-    }
+    val scheme = MaterialTheme.colorScheme
+    Button(
+        onClick = onClick,
+        modifier = modifier
+            .heightIn(min = 56.dp)
+            .semantics { contentDescription = describe },
+        shapes = ButtonDefaults.shapes(),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (active == 0) scheme.surfaceContainerHigh else scheme.primary,
+            contentColor = if (active == 0) scheme.onSurface else scheme.onPrimary,
+        ),
+        content = content,
+    )
 }
 
 /**
@@ -174,34 +255,56 @@ internal fun FiltersSheet(
     onView: (ViewRequest) -> Unit,
     account: String,
     onAccount: (String) -> Unit,
-    query: String,
-    onQuery: (String) -> Unit,
+    payee: String,
+    onPayee: (String) -> Unit,
+    payeeSuggestions: List<String>,
     tagSuggestions: List<String>,
     accountSuggestions: List<String>,
     onDismiss: () -> Unit,
+    countable: Boolean = false,
+    /** False draws the content with no sheet window around it, for the screenshot tests. */
+    asSheet: Boolean = true,
 ) {
     var draft by rememberSaveable(stateSaver = ViewRequestSaver) { mutableStateOf(view) }
     var accountDraft by rememberSaveable { mutableStateOf(account) }
-    val close = {
-        onView(
-            draft.copy(
-                time = draft.time.trim(), text = draft.text.trim(), tags = draft.tags.trim(),
-                amount = draft.amount.trim(),
-            ),
+    var payeeDraft by rememberSaveable { mutableStateOf(payee) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val trimmed = {
+        draft.copy(
+            time = draft.time.trim(), text = draft.text.trim(), tags = draft.tags.trim(),
+            amount = draft.amount.trim(),
         )
+    }
+    val shared = ledgerFilter()
+    val typed = EntryFilter(shared.filter.query, accountDraft.trim(), trimmed(), payeeDraft.trim())
+    // Off the main thread, as a long ledger takes more than a frame. A number for other inputs is never shown.
+    val inputs = Triple(typed, shared.whole.takeIf { countable }, shared.answer)
+    val counted by produceState<Pair<Any, Int?>?>(null, inputs) {
+        value = inputs to withContext(Dispatchers.Default) { inputs.second?.matchCount(typed, inputs.third) }
+    }
+    val count = counted?.takeIf { it.first == inputs }?.second
+    val close = {
+        onView(trimmed())
         onAccount(accountDraft.trim())
+        onPayee(payeeDraft.trim())
         onDismiss()
     }
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = close,
-        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.sheet,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
+    if (picking) {
+        PeriodPickerDialog(
+            today = java.time.LocalDate.now(),
+            onPick = { picked ->
+                draft = draft.copy(time = picked)
+                picking = false
+            },
+            onDismiss = { picking = false },
+        )
+    }
+    val content: @Composable () -> Unit = {
+        Column(modifier = Modifier.navigationBarsPadding()) {
         Column(
             modifier = Modifier
+                .weight(1f, fill = false)
                 .androidxVerticalScroll()
-                .navigationBarsPadding()
                 .padding(horizontal = Measure.gutter)
                 .padding(bottom = Measure.section),
             verticalArrangement = Arrangement.spacedBy(Measure.snug),
@@ -213,13 +316,18 @@ internal fun FiltersSheet(
             )
             FolioNote(stringResource(R.string.filters_shared_note))
             FolioHeading(stringResource(R.string.filters_period_heading))
+            PeriodChips(draft.time) { draft = draft.copy(time = it) }
             FilterField(
                 value = draft.time,
                 onValueChange = { draft = draft.copy(time = it) },
                 label = stringResource(R.string.time),
                 describe = stringResource(R.string.filters_period_cd),
-                placeholder = "2020-03",
+                placeholder = "2020-03, FY2020 or month-1",
             )
+            TonalButton(
+                onClick = { picking = true },
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(stringResource(R.string.period_pick)) }
             FolioNote(stringResource(R.string.filters_period_note))
             FolioHeading(stringResource(R.string.filters_text_tags_heading))
             FilterField(
@@ -246,7 +354,7 @@ internal fun FiltersSheet(
                 onValueChange = { draft = draft.copy(amount = it) },
                 label = stringResource(R.string.amount),
                 describe = stringResource(R.string.filters_amount_cd),
-                placeholder = ">=100 <500",
+                placeholder = ">=100 <500 or =12.5",
             )
             FolioNote(
                 stringResource(R.string.filters_amount_note_1) + " " +
@@ -264,21 +372,69 @@ internal fun FiltersSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
             FolioNote(stringResource(R.string.filters_account_note))
-            FolioHeading(stringResource(R.string.filters_search_heading))
-            FilterField(
-                value = query,
-                onValueChange = onQuery,
-                label = stringResource(R.string.search_entries),
-                describe = stringResource(R.string.filters_search_cd),
-                placeholder = stringResource(R.string.date_payee_account_amount),
+            FolioHeading(stringResource(R.string.payee))
+            SuggestingField(
+                value = payeeDraft,
+                onValueChange = { payeeDraft = it },
+                label = stringResource(R.string.payee),
+                suggestions = payeeSuggestions,
+                describe = stringResource(R.string.filter_by_payee),
+                placeholder = stringResource(R.string.hint_payee),
+                modifier = Modifier.fillMaxWidth(),
             )
-            FolioNote(stringResource(R.string.filters_search_note))
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = Measure.gap),
-                horizontalArrangement = Arrangement.End,
-            ) {
-                androidx.compose.material3.Button(onClick = close) { Text(stringResource(R.string.done)) }
-            }
+            FolioNote(stringResource(R.string.payee_filter_note))
+        }
+        // Pinned, so closing the sheet never needs a scroll to the end of it.
+        androidx.compose.material3.Button(
+            onClick = close,
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Measure.gutter, vertical = Measure.gap)
+                .heightIn(min = 52.dp),
+        ) {
+            Text(
+                if (count == null) {
+                    stringResource(R.string.done)
+                } else {
+                    pluralStringResource(R.plurals.show_entries, count, count)
+                },
+            )
+        }
+        }
+    }
+    if (!asSheet) {
+        content()
+        return
+    }
+    androidx.compose.material3.ModalBottomSheet(
+        modifier = Modifier.clearFocusOnBlankTap(),
+        onDismissRequest = close,
+        sheetState = rememberFullSheetState(),
+        shape = io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.sheet,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        content()
+    }
+}
+
+/** The periods asked for most, one tap each; the field below takes the rest. A second tap clears it. */
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PeriodChips(time: String, onTime: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Measure.snug)) {
+        listOf(
+            R.string.period_this_month to "month",
+            R.string.period_last_month to "month-1",
+            R.string.period_this_year to "year",
+            R.string.period_last_year to "year-1",
+        ).forEach { (label, value) ->
+            FilterChip(
+                selected = time == value,
+                onClick = { onTime(if (time == value) "" else value) },
+                label = { Text(stringResource(label)) },
+                shapes = androidx.compose.material3.FilterChipDefaults.shapes(),
+            )
         }
     }
 }

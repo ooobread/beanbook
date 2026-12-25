@@ -1,11 +1,9 @@
 package io.github.pintofi.beanbook.app
 
-import androidx.compose.ui.res.stringResource
-
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -14,6 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import io.github.pintofi.beanbook.app.ui.TonalButton
 import io.github.pintofi.beanbook.app.ui.PasswordField
 
 /**
@@ -29,6 +29,7 @@ internal fun MainActivity.BackupPassphraseDialog() {
     if (!locked) return
     var passphrase by remember { mutableStateOf("") }
     AlertDialog(
+        modifier = Modifier.clearFocusOnBlankTap(),
         onDismissRequest = { app.projectsState.cancelBackup() },
         title = { Text(stringResource(R.string.this_backup_is_encrypted)) },
         text = {
@@ -47,10 +48,14 @@ internal fun MainActivity.BackupPassphraseDialog() {
                     app.projectsState.unlockBackup(typed) { id -> afterImport(app, id) }
                 },
                 enabled = passphrase.isNotEmpty(),
+                shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.restore)) }
         },
         dismissButton = {
-            OutlinedButton(onClick = { app.projectsState.cancelBackup() }) { Text(stringResource(R.string.cancel)) }
+            TonalButton(
+                onClick = { app.projectsState.cancelBackup() },
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(stringResource(R.string.cancel)) }
         },
     )
 }

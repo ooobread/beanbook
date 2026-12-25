@@ -1,26 +1,26 @@
 package io.github.pintofi.beanbook.app.about
 
-import io.github.pintofi.beanbook.app.R
-
-import androidx.compose.ui.res.stringResource
-
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.diagnostics.orLog
 import io.github.pintofi.beanbook.app.ui.Notice
 import io.github.pintofi.beanbook.app.ui.NoticeTone
+import io.github.pintofi.beanbook.app.ui.TonalButton
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 
 /**
@@ -60,11 +60,16 @@ internal fun EditionNotice(
         diffs.forEach { difference ->
             Text("•  $difference", style = MaterialTheme.typography.bodyMedium)
         }
-        OutlinedButton(
-            onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(edition.url))) } },
+        TonalButton(
+            onClick = {
+                orLog("open a link") {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(edition.url)))
+                }
+            },
             modifier = Modifier.semantics {
                 contentDescription = otherCd
             },
+            shapes = ButtonDefaults.shapes(),
         ) { Text(stringResource(R.string.how_the_editions_differ)) }
     }
 }
@@ -93,18 +98,20 @@ internal fun SupportNotice(
             style = MaterialTheme.typography.bodyMedium,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(Measure.snug)) {
-            OutlinedButton(
+            TonalButton(
                 onClick = {
                     onAnswered()
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
+                    orLog("open a link") { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }
                 },
                 modifier = Modifier.semantics {
                     contentDescription = kofiCd
                 },
+                shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.support_on_ko_fi)) }
-            OutlinedButton(
+            TonalButton(
                 onClick = onAnswered,
                 modifier = Modifier.semantics { contentDescription = dismissCd },
+                shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.no_thanks)) }
         }
     }

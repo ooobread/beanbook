@@ -4,28 +4,39 @@ import io.github.pintofi.beanbook.app.R
 
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.ui.theme.LedgerType
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.core.domain.JournalEntry
@@ -40,6 +51,10 @@ import io.github.pintofi.beanbook.core.domain.JournalEntry
  * Actions live here rather than on the row. A destructive action reachable from a list is one
  * people trigger while scrolling.
  */
+@OptIn(
+    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+)
 @Composable
 fun EntryDetailScreen(
     entry: JournalEntry,
@@ -59,11 +74,32 @@ fun EntryDetailScreen(
 ) {
     var viewing by remember { mutableStateOf<String?>(null) }
     var confirmingDelete by remember(entry) { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    // A floating bar over the page, except at large text, where it would cover too much of it.
+    val inline = LocalDensity.current.fontScale > TOOLBAR_MAX_FONT_SCALE
+    // The question is at the end of the page, and the menu that asked it can be far above.
+    LaunchedEffect(confirmingDelete) { if (confirmingDelete) scroll.animateScrollTo(scroll.maxValue) }
+    val actions: @Composable () -> Unit = {
+        EntryActions(
+            onClone = onClone,
+            // An entry with no file (the opening balances Fava makes up for a period) is nowhere to
+            // edit or delete.
+            onEdit = onEdit.takeIf { entry.file != null && !confirmingDelete },
+            onDelete = if (onDelete != null && entry.file != null && !confirmingDelete) {
+                { confirmingDelete = true }
+            } else {
+                null
+            },
+            onClose = onClose,
+        )
+    }
+    Box(modifier) {
     Column(
-        modifier = modifier
-            .verticalScroll(rememberScrollState())
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(scroll)
             .padding(horizontal = Measure.gutter)
-            .padding(top = Measure.gap, bottom = Measure.section),
+            .padding(top = Measure.gap, bottom = if (inline) Measure.section else Measure.actionClearance),
         verticalArrangement = Arrangement.spacedBy(Measure.section),
     ) {
         if (errors.isNotEmpty()) {
@@ -100,7 +136,7 @@ fun EntryDetailScreen(
             }
             Text(
                 entry.description.ifBlank { noDescriptionText() },
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineMediumEmphasized,
                 modifier = Modifier.padding(top = Measure.snug),
             )
             Text(
@@ -167,19 +203,21 @@ fun EntryDetailScreen(
                             modifier = Modifier.weight(1f),
                         )
                         if (fileForDocument != null) {
-                            OutlinedButton(
+                            TonalButton(
                                 onClick = { viewing = path },
                                 modifier = Modifier.semantics {
                                     contentDescription = viewCd
                                 },
+                                shapes = ButtonDefaults.shapes(),
                             ) { Text(stringResource(R.string.view)) }
                         }
                         if (onOpenDocument != null) {
-                            OutlinedButton(
+                            TonalButton(
                                 onClick = { onOpenDocument(path) },
                                 modifier = Modifier.semantics {
                                     contentDescription = shareCd
                                 },
+                                shapes = ButtonDefaults.shapes(),
                             ) { Text(stringResource(R.string.share)) }
                         }
                     }
@@ -201,38 +239,12 @@ fun EntryDetailScreen(
             }
         }
 
-        // Wraps onto a second line at large text rather than pushing Close off the screen.
-        val cloneCd = stringResource(R.string.entry_detail_clone_cd)
-        val editCd = stringResource(R.string.entry_detail_edit_cd)
-        val deleteCd = stringResource(R.string.entry_detail_delete_cd)
-        androidx.compose.foundation.layout.FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Measure.snug),
-            verticalArrangement = Arrangement.spacedBy(Measure.tight),
-        ) {
-            Button(
-                onClick = onClone,
-                modifier = Modifier.semantics {
-                    contentDescription = cloneCd
-                },
-            ) { Text(stringResource(R.string.clone)) }
-            // An entry with no file (the opening balances Fava makes up for a period) is nowhere to edit or delete.
-            if (onEdit != null && entry.file != null && !confirmingDelete) {
-                OutlinedButton(
-                    onClick = onEdit,
-                    modifier = Modifier.semantics {
-                        contentDescription = editCd
-                    },
-                ) { Text(stringResource(R.string.edit)) }
-            }
-            if (onDelete != null && entry.file != null && !confirmingDelete) {
-                OutlinedButton(
-                    onClick = { confirmingDelete = true },
-                    modifier = Modifier.semantics {
-                        contentDescription = deleteCd
-                    },
-                ) { Text(stringResource(R.string.delete)) }
-            }
-            OutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) }
+        if (inline) {
+            // Wraps onto a second line at large text rather than pushing Close off the screen.
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Measure.snug),
+                verticalArrangement = Arrangement.spacedBy(Measure.tight),
+            ) { actions() }
         }
 
         // Invariant 7: a destructive action names its scope and is confirmable. It says
@@ -240,6 +252,7 @@ fun EntryDetailScreen(
         // because the honest reassurance is that this is recoverable, not that it is small.
         if (onDelete != null && entry.file != null && confirmingDelete) {
             val confirmDeleteCd = stringResource(R.string.entry_detail_confirm_delete_cd)
+            val deleteCd = stringResource(R.string.entry_detail_delete_cd)
             val fileLabel = entry.file?.substringAfterLast('/')
                 ?: stringResource(R.string.entry_detail_the_ledger)
             Notice(
@@ -267,9 +280,25 @@ fun EntryDetailScreen(
                         modifier = Modifier.semantics {
                             contentDescription = deleteCd
                         },
+                        shapes = ButtonDefaults.shapes(),
                     ) { Text(stringResource(R.string.delete_it)) }
-                    OutlinedButton(onClick = { confirmingDelete = false }) { Text(stringResource(R.string.keep_it)) }
+                    TonalButton(
+                        onClick = { confirmingDelete = false },
+                        shapes = ButtonDefaults.shapes(),
+                    ) { Text(stringResource(R.string.keep_it)) }
                 }
+            }
+        }
+    }
+        if (!inline) {
+            HorizontalFloatingToolbar(
+                expanded = true,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = Measure.gap),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Measure.snug),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { actions() }
             }
         }
     }
@@ -287,4 +316,44 @@ fun EntryDetailScreen(
         }
     }
 
+}
+
+private const val TOOLBAR_MAX_FONT_SCALE = 1.3f
+
+/** Clone, Edit and Delete by name, and Close. */
+@Composable
+private fun EntryActions(onClone: () -> Unit, onEdit: (() -> Unit)?, onDelete: (() -> Unit)?, onClose: () -> Unit) {
+    val clone = stringResource(R.string.clone_describe)
+    val edit = stringResource(R.string.edit_describe)
+    val delete = stringResource(R.string.delete_describe)
+    val close = stringResource(R.string.close)
+    Button(
+        onClick = onClone,
+        modifier = Modifier.semantics { contentDescription = clone },
+        shapes = ButtonDefaults.shapes(),
+    ) { Text(stringResource(R.string.clone)) }
+    if (onEdit != null) {
+        TonalButton(
+            onClick = onEdit,
+            modifier = Modifier.semantics { contentDescription = edit },
+            shapes = ButtonDefaults.shapes(),
+        ) { Text(stringResource(R.string.edit)) }
+    }
+    if (onDelete != null) {
+        // Coloured as the destructive one; a confirmation stands between this and the file.
+        TonalButton(
+            onClick = onDelete,
+            modifier = Modifier.semantics { contentDescription = delete },
+            shapes = ButtonDefaults.shapes(),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            ),
+        ) { Text(stringResource(R.string.delete)) }
+    }
+    IconButton(
+        onClick = onClose,
+        modifier = Modifier.semantics { contentDescription = close },
+        shapes = IconButtonDefaults.shapes(),
+    ) { Icon(Icons.Filled.Close, contentDescription = null) }
 }

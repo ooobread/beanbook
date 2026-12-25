@@ -1,41 +1,39 @@
 package io.github.pintofi.beanbook.app.ui
 
-import io.github.pintofi.beanbook.app.R
-
-import androidx.compose.ui.res.stringResource
-
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.plugins.SavedScript
 import io.github.pintofi.beanbook.app.plugins.ScriptOutcome
+import io.github.pintofi.beanbook.app.ui.theme.LedgerType
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
-import androidx.compose.material.icons.outlined.Terminal
-import io.github.pintofi.beanbook.app.ui.theme.LedgerType
 
 /**
  * Run a script against the open ledger.
@@ -83,10 +81,6 @@ fun ScriptRunnerScreen(
                     },
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Text(
-                    stringResource(R.string.scripts_cancel_note),
-                    style = MaterialTheme.typography.bodySmall,
-                )
             }
         }
 
@@ -101,15 +95,20 @@ fun ScriptRunnerScreen(
                     contentDescription = runningCd
                 },
             )
-            WorkingBar()
+            LedgerProgressRule()
             LiveTerminal(running)
-            OutlinedButton(
+            Button(
                 onClick = onCancel,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .semantics { contentDescription = cancelCd },
-            ) { Text(stringResource(R.string.cancel)) }
+                shapes = ButtonDefaults.shapes(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) { Text(stringResource(R.string.stop_script)) }
         } else {
             val pickCd = stringResource(R.string.scripts_pick_cd)
             Button(
@@ -118,6 +117,7 @@ fun ScriptRunnerScreen(
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
                     .semantics { contentDescription = pickCd },
+                shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.choose_a_script)) }
         }
 
@@ -196,10 +196,12 @@ private fun SavedScriptCard(
                 onClick = { onRun(script.id) },
                 enabled = runnable,
                 modifier = Modifier.semantics { contentDescription = runCd },
+                shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.run)) }
-            OutlinedButton(
+            TonalButton(
                 onClick = { confirming = true },
                 modifier = Modifier.semantics { contentDescription = removeCd },
+                shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.remove)) }
         }
     }

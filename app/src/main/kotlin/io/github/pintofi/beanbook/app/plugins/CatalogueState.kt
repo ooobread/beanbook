@@ -5,28 +5,31 @@ import io.github.pintofi.beanbook.app.localizePackageReason
 import io.github.pintofi.beanbook.app.localizeProbeReason
 import io.github.pintofi.beanbook.app.plainReason
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.diagnostics.Diagnostics
 import io.github.pintofi.beanbook.app.packages.ArchiveFetcher
 import io.github.pintofi.beanbook.app.packages.FetchResult
 import io.github.pintofi.beanbook.app.packages.Resolution
 import io.github.pintofi.beanbook.app.packages.UpdateChecker
 import io.github.pintofi.beanbook.app.packages.WheelFetcher
+import io.github.pintofi.beanbook.app.plainReason
 import io.github.pintofi.beanbook.core.data.AutoUpdate
 import io.github.pintofi.beanbook.core.data.CatalogueInstaller
 import io.github.pintofi.beanbook.core.data.PluginCatalogue
 import io.github.pintofi.beanbook.core.data.UpstreamRelease
 import io.github.pintofi.beanbook.core.data.UpstreamReleases
-import io.github.pintofi.beanbook.engine.local.PluginLoader
 import io.github.pintofi.beanbook.core.domain.PluginPolicy
+import io.github.pintofi.beanbook.core.domain.bestEffort
+import io.github.pintofi.beanbook.engine.local.PluginLoader
 import java.io.File
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -168,7 +171,7 @@ class CatalogueState(
             _updates.value = answer.found
             if (answer.asked > 0) {
                 val now = System.currentTimeMillis()
-                runCatching { lastCheckedFile.writeText(now.toString()) }
+                bestEffort { lastCheckedFile.writeText(now.toString()) }
                 _lastChecked.value = now
             }
             if (!background) _message.value = answer.summary(context)

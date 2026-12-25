@@ -1,15 +1,8 @@
 package io.github.pintofi.beanbook.app.ui
 
-import io.github.pintofi.beanbook.app.R
-
-import androidx.compose.ui.res.stringResource
-
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
+import androidx.compose.runtime.mutableStateMapOf
+import io.github.pintofi.beanbook.app.ledgerBack
+import io.github.pintofi.beanbook.app.BackLayers
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,56 +11,66 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
-import io.github.pintofi.beanbook.core.domain.BeancountText
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.res.pluralStringResource
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.clearFocusOnBlankTap
 import io.github.pintofi.beanbook.app.engine.EditorChecks
+import io.github.pintofi.beanbook.core.domain.BeancountText
 import io.github.pintofi.beanbook.core.domain.EditorCompletion
+import io.github.pintofi.beanbook.core.domain.LedgerError
 import io.github.pintofi.beanbook.core.domain.LedgerVocabulary
 import io.github.pintofi.beanbook.core.domain.TextFind
-import io.github.pintofi.beanbook.core.domain.LedgerError
+import kotlinx.coroutines.launch
 
 /** One file the user can edit, as the picker lists it. */
 data class EditableFile(
@@ -87,6 +90,8 @@ sealed interface EditorState {
         val baseSha: String,
         val restoredDraft: Boolean,
         val draftIsStale: Boolean,
+        /** A line to put the caret on and scroll to when the file opens (from a search result). */
+        val startLine: Int? = null,
     ) : EditorState
 
     /** A file that is not opened for editing, with the reason, so the screen can say what it is. */
@@ -124,36 +129,58 @@ fun RawEditorScreen(
     checks: EditorChecks = EditorChecks(),
     folder: FolderView? = null,
     onShowFolder: (String) -> Unit = {},
+    actions: FilesActions? = null,
 ) {
     // The folder shown is kept across rotation and a restarted process, as a path from the ledger's folder.
     var path by rememberSaveable { mutableStateOf("") }
+    var inTrash by rememberSaveable { mutableStateOf(false) }
+    var inSearch by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(inTrash) { if (inTrash) actions?.onShowTrash() }
     LaunchedEffect(path) { onShowFolder(path) }
     // Back reads as one step at a time: out of the file, then up a folder, and only then out of the page.
-    androidx.activity.compose.BackHandler(enabled = state != EditorState.Idle || path.isNotEmpty()) {
+    // In two panes nothing is covered, so nothing is drawn back.
+    val drawnBack = ledgerBack(
+        enabled = state != EditorState.Idle || path.isNotEmpty() || inTrash || inSearch,
+        preview = !twoPane,
+    ) {
         when {
             state != EditorState.Idle -> onClose()
+            inTrash -> inTrash = false
+            inSearch -> inSearch = false
             else -> path = path.substringBeforeLast('/', "")
         }
     }
-    // A folder that has gone (deleted by a script or the mirror) falls back to the nearest one that is there.
-    val shown = folder?.takeIf { it.path == path }
+    // Each folder as last read, to draw the one above beneath a Back gesture and until it is read again.
+    val seen = remember { mutableStateMapOf<String, FolderView>() }
     LaunchedEffect(folder, path) {
-        if (folder != null && folder.path == path && folder.gone && path.isNotEmpty()) {
-            path = path.substringBeforeLast('/', "")
+        if (folder == null) return@LaunchedEffect
+        if (folder.gone) seen.remove(folder.path) else seen[folder.path] = folder
+        // A folder that has gone (deleted by a script or the mirror) falls back to the nearest one that is there.
+        if (folder.path == path && folder.gone && path.isNotEmpty()) path = path.substringBeforeLast('/', "")
+    }
+    val browser: @Composable (String, Modifier) -> Unit = { which, m ->
+        if (which == TRASH && actions != null) {
+            TrashList(actions, m)
+        } else if (which == SEARCH && actions != null) {
+            SearchResults(actions, m)
+        } else {
+            val at = which.removePrefix(FOLDER)
+            FolderBrowser(
+                folder = folder?.takeIf { it.path == at } ?: seen[at],
+                onShowFolder = { path = it },
+                onOpen = onOpen,
+                modifier = m,
+                actions = actions,
+                onOpenTrash = { inTrash = true },
+                onOpenSearch = { inSearch = true },
+                header = {
+                    if (errors.isNotEmpty()) ErrorBanner(errors)
+                    message?.let { MessageBox(it) }
+                },
+            )
         }
     }
-    val browser: @Composable (Modifier) -> Unit = { m ->
-        FolderBrowser(
-            folder = shown,
-            onShowFolder = { path = it },
-            onOpen = onOpen,
-            modifier = m,
-            header = {
-                if (errors.isNotEmpty()) ErrorBanner(errors)
-                message?.let { MessageBox(it) }
-            },
-        )
-    }
+    val listed = if (inTrash) TRASH else if (inSearch) SEARCH else FOLDER + path
     LifecycleResumeEffect(path) {
         onShowFolder(path)
         onPauseOrDispose {}
@@ -163,7 +190,7 @@ fun RawEditorScreen(
         // closing the file you are editing to see which other files exist, which is exactly
         // the comparison someone editing a ledger across several files wants to make.
         Row(modifier) {
-            browser(Modifier.weight(0.38f))
+            browser(listed, Modifier.weight(0.38f))
             androidx.compose.material3.VerticalDivider()
             Box(Modifier.weight(0.62f)) {
                 when (state) {
@@ -172,7 +199,7 @@ fun RawEditorScreen(
                         modifier = Modifier.padding(24.dp),
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    is EditorState.Details -> FileDetails(state, onClose)
+                    is EditorState.Details -> FileDetailsOrViewer(state, onClose, actions)
                     is EditorState.Editing -> Editor(
                         state = state,
                         errors = errors,
@@ -191,24 +218,36 @@ fun RawEditorScreen(
         return
     }
 
-    when (state) {
-        EditorState.Idle -> browser(modifier)
-        is EditorState.Details -> FileDetails(state, onClose, modifier)
-        is EditorState.Editing -> Editor(
-            state = state,
-            errors = errors,
-            message = message,
-            onClose = onClose,
-            onTextChanged = onTextChanged,
-            onSave = onSave,
-            onDiscardDraft = onDiscardDraft,
-            vocabulary = vocabulary,
-            checks = checks,
-            modifier = modifier,
-        )
+    val above = when {
+        state != EditorState.Idle -> listed
+        inTrash || inSearch -> FOLDER + path
+        path.isNotEmpty() -> (FOLDER + path.substringBeforeLast('/', "")).takeIf { it.removePrefix(FOLDER) in seen }
+        else -> null
+    }
+    BackLayers(drawnBack, if (state == EditorState.Idle) listed else OPEN_FILE, above, modifier) { shown ->
+        if (shown != OPEN_FILE) {
+            browser(shown, Modifier)
+        } else if (state is EditorState.Details) {
+            FileDetailsOrViewer(state, onClose, actions, Modifier)
+        } else if (state is EditorState.Editing) {
+            Editor(
+                state = state,
+                errors = errors,
+                message = message,
+                onClose = onClose,
+                onTextChanged = onTextChanged,
+                onSave = onSave,
+                onDiscardDraft = onDiscardDraft,
+                vocabulary = vocabulary,
+                checks = checks,
+                modifier = Modifier,
+            )
+        }
     }
 }
 
+// VisualTransformation goes with the TextFieldState API: moving to it rewrites this editor.
+@Suppress("DEPRECATION")
 @Composable
 private fun Editor(
     state: EditorState.Editing,
@@ -288,6 +327,13 @@ private fun Editor(
     var confirmingSave by remember { mutableStateOf(false) }
     val newErrors = state.file.ledger && checks.lines > checks.atOpen
     var showErrorScroll by remember { mutableStateOf<(Int) -> Unit>({}) }
+    LaunchedEffect(state.file.absolutePath, state.startLine) {
+        val line = state.startLine ?: return@LaunchedEffect
+        field = TextFieldValue(state.text, TextRange(TextFind.offsetOfLine(state.text, line)))
+        // The text has not been laid out yet in the frame that opened it.
+        kotlinx.coroutines.delay(150)
+        showErrorScroll(line)
+    }
     fun showError() {
         val first = problems.firstOrNull()?.line ?: return
         field = value.copy(selection = TextRange(TextFind.offsetOfLine(value.text, first)))
@@ -313,6 +359,7 @@ private fun Editor(
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             // The same arrow as the section top bar, for the same act. It carries its own
             // description because there is no longer a label to supply one, and it says
@@ -322,6 +369,7 @@ private fun Editor(
             IconButton(
                 onClick = onClose,
                 modifier = Modifier.semantics { contentDescription = backListCd },
+                shapes = IconButtonDefaults.shapes(),
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
             }
@@ -330,20 +378,25 @@ private fun Editor(
                 style = MaterialTheme.typography.titleSmall,
                 maxLines = 2,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(top = 14.dp),
+                modifier = Modifier.weight(1f),
             )
-            Row {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 val findCd = stringResource(R.string.find_in_file)
                 IconButton(
                     onClick = { finding = !finding },
                     modifier = Modifier.semantics { contentDescription = findCd },
+                    shapes = IconButtonDefaults.shapes(),
                 ) { Icon(Icons.Filled.Search, contentDescription = null) }
                 val lineCd = stringResource(R.string.find_go_to_line)
                 IconButton(
                     onClick = { goingToLine = true },
                     modifier = Modifier.semantics { contentDescription = lineCd },
+                    shapes = IconButtonDefaults.shapes(),
                 ) { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) }
-                Button(onClick = { if (newErrors) confirmingSave = true else onSave() }) {
+                Button(
+                    onClick = { if (newErrors) confirmingSave = true else onSave() },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
                     Text(stringResource(R.string.save), maxLines = 1, softWrap = false)
                 }
             }
@@ -357,13 +410,14 @@ private fun Editor(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 kind = if (state.draftIsStale) NoticeKind.ERROR else NoticeKind.INFO,
             )
-            OutlinedButton(
+            TonalButton(
                 onClick = onDiscardDraft,
                 modifier = Modifier.padding(horizontal = 12.dp),
+                shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.discard_restored_changes)) }
         }
 
-        message?.let { StatusLine(it, Modifier.padding(horizontal = 12.dp)) }
+        message?.let { StatusLine(it, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) }
 
         if (errors.isNotEmpty()) ErrorBanner(errors)
 
@@ -429,6 +483,7 @@ private fun Editor(
         }
         if (confirmingSave) {
             androidx.compose.material3.AlertDialog(
+                modifier = Modifier.clearFocusOnBlankTap(),
                 onDismissRequest = { confirmingSave = false },
                 title = { Text(stringResource(R.string.editor_save_with_errors_title)) },
                 text = {
@@ -439,12 +494,15 @@ private fun Editor(
                     )
                 },
                 confirmButton = {
-                    Button(onClick = { confirmingSave = false; onSave() }) {
+                    Button(onClick = { confirmingSave = false; onSave() }, shapes = ButtonDefaults.shapes()) {
                         Text(stringResource(R.string.editor_save_anyway))
                     }
                 },
                 dismissButton = {
-                    OutlinedButton(onClick = { confirmingSave = false; showError() }) {
+                    TonalButton(
+                        onClick = { confirmingSave = false; showError() },
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
                         Text(stringResource(R.string.editor_show_error))
                     }
                 },
@@ -470,11 +528,12 @@ private fun Editor(
                     modifier = Modifier.weight(1f),
                     kind = NoticeKind.SUCCESS,
                 )
-                OutlinedButton(
+                TonalButton(
                     onClick = {
                         beforeReplaceAll = null
                         apply(before, minOf(value.selection.start, before.length))
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text(stringResource(R.string.find_undo))
                 }
@@ -483,6 +542,7 @@ private fun Editor(
         if (goingToLine) {
             var number by remember { mutableStateOf(caretLine) }
             androidx.compose.material3.AlertDialog(
+                modifier = Modifier.clearFocusOnBlankTap(),
                 onDismissRequest = { goingToLine = false },
                 title = { Text(stringResource(R.string.find_go_to_line)) },
                 text = {
@@ -500,6 +560,7 @@ private fun Editor(
                             field = value.copy(selection = TextRange(TextFind.offsetOfLine(value.text, number)))
                             showErrorScroll(number)
                         },
+                        shapes = ButtonDefaults.shapes(),
                     ) { Text(stringResource(R.string.find_go)) }
                 },
             )
@@ -591,7 +652,7 @@ private fun CompletionRow(options: List<String>, onPick: (String) -> Unit) {
     ) {
         items(options, key = { it }) { option ->
             val cd = stringResource(R.string.editor_insert_suggestion, option)
-            androidx.compose.material3.AssistChip(
+            AssistChip(
                 onClick = { onPick(option) },
                 label = { Text(option, maxLines = 1) },
                 modifier = Modifier.semantics { contentDescription = cd },
@@ -612,6 +673,8 @@ private fun CompletionRow(options: List<String>, onPick: (String) -> Unit) {
  * Colours come from the theme rather than being fixed, so the editor stays readable in dark
  * mode and under a dynamic palette.
  */
+// VisualTransformation goes with the TextFieldState API: moving to it rewrites these fields.
+@Suppress("DEPRECATION")
 @Composable
 internal fun beancountHighlighting(
     matches: List<IntRange> = emptyList(),
@@ -673,3 +736,9 @@ internal fun fileSize(bytes: Long): String = when {
     bytes < 1_000_000 -> "${bytes / 1_000} KB"
     else -> "%.1f MB".format(bytes / 1_000_000.0)
 }
+
+/** The keys of the pages Files shows one at a time. */
+private const val OPEN_FILE = "file"
+private const val TRASH = "trash"
+private const val SEARCH = "search"
+private const val FOLDER = "folder:"

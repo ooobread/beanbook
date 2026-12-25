@@ -2,6 +2,7 @@ package io.github.pintofi.beanbook.core.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FeaturesDueTest {
@@ -22,5 +23,16 @@ class FeaturesDueTest {
     @Test fun jumpFromOldVersionToAPatchOfThePageMinorShowsIt() =
         assertEquals("1.1.0", WhatsNew.featuresDue("1.1.0", "1.0.8", "1.1.2"))
 
+    @Test fun aStalePageNeverShowsInALaterMinor() = assertNull(WhatsNew.featuresDue("1.1.0", "1.0.8", "1.2.0"))
+
+    @Test fun theSameVersionAgainShowsNothing() = assertNull(WhatsNew.featuresDue("1.1.0", "1.1.0", "1.1.0"))
+
     @Test fun noRecordShowsOnceForAnUpdate() = assertEquals("1.1.0", WhatsNew.featuresDue("1.1.0", null, "1.1.0"))
+
+    @Test fun fourPartCnVersionsFollowTheSameMinorLine() {
+        assertTrue(WhatsNew.isVersion("1.1.1.1"))
+        assertEquals("1.1.0", WhatsNew.featuresDue("1.1.0", "1.0.8.8", "1.1.1.1"))
+        assertNull(WhatsNew.featuresDue("1.1.0", "1.1.1.1", "1.1.1.2"))
+        assertNull(WhatsNew.featuresDue("1.1.0", "1.0.8.8", "1.2.0.1"))
+    }
 }

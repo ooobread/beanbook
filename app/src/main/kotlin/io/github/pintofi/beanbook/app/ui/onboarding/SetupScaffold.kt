@@ -1,6 +1,7 @@
 package io.github.pintofi.beanbook.app.ui.onboarding
 
-import androidx.activity.compose.BackHandler
+import io.github.pintofi.beanbook.app.ledgerBack
+import io.github.pintofi.beanbook.app.clearFocusOnBlankTap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,23 +17,29 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.ui.TonalButton
 import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
 import io.github.pintofi.beanbook.app.ui.theme.Measure
+import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
 
 /** How many steps the setup has after "ways in": Basics, Accounts, Get set. */
 internal const val SETUP_STEPS = 3
@@ -56,12 +63,14 @@ internal fun SetupPage(
     primaryEnabled: Boolean = true,
     secondaryLabel: String? = null,
     onSecondary: () -> Unit = {},
+    /** How far along the steps the rules are filled; held above the page, so it moves from step to step. */
+    filled: () -> Float = { step.toFloat() },
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    BackHandler(onBack = onBack)
+    ledgerBack(enabled = true, preview = true, onBack = onBack)
     val backCd = stringResource(R.string.onboarding_back_cd)
     val stepLabel = stringResource(R.string.onboarding_step_of, step, SETUP_STEPS)
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillMaxSize().clearFocusOnBlankTap()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -69,6 +78,7 @@ internal fun SetupPage(
             IconButton(
                 onClick = onBack,
                 modifier = Modifier.semantics { contentDescription = backCd },
+                shapes = IconButtonDefaults.shapes(),
             ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -82,9 +92,12 @@ internal fun SetupPage(
                     modifier = Modifier.semantics { heading() },
                 )
             }
-            if (secondaryLabel != null) OutlinedButton(onClick = onSecondary) { Text(secondaryLabel) }
+            if (secondaryLabel != null) TonalButton(
+                onClick = onSecondary,
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(secondaryLabel) }
         }
-        StepRules(step)
+        StepRules(step, filled)
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -108,14 +121,15 @@ internal fun SetupPage(
                     .readableMeasureCentred()
                     .fillMaxWidth()
                     .padding(horizontal = Measure.gutter, vertical = Measure.gap),
+                shapes = ButtonDefaults.shapes(),
             ) { Text(primaryLabel) }
         }
     }
 }
 
-/** Two equal rules, each filled a third further at every step. */
+/** Two equal rules, each filled a third further at every step. [filled] is read only while drawing. */
 @Composable
-internal fun StepRules(step: Int) {
+internal fun StepRules(step: Int, filled: () -> Float) {
     val done = MaterialTheme.colorScheme.primary
     val todo = MaterialTheme.colorScheme.outlineVariant
     val stepLabel = stringResource(R.string.onboarding_step_of, step, SETUP_STEPS)
@@ -133,7 +147,12 @@ internal fun StepRules(step: Int) {
                         modifier = Modifier
                             .weight(1f)
                             .height(2.dp)
-                            .background(if (index < step) done else todo),
+                            .background(todo)
+                            .drawBehind {
+                                val width = size.width * (filled() - index).coerceIn(0f, 1f)
+                                val left = if (layoutDirection == LayoutDirection.Rtl) size.width - width else 0f
+                                drawRect(done, Offset(left, 0f), size.copy(width = width))
+                            },
                     )
                 }
             }

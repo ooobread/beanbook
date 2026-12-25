@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
+import io.github.pintofi.beanbook.core.domain.bestEffort
 import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +79,8 @@ class MainActivity : ComponentActivity() {
 
     private var recoveryMessage: String? by mutableStateOf(null)
     internal var saveMessage: String? by mutableStateOf(null)
+
+    private val dropMessage: () -> Unit = { saveMessage = null }
 
     /**
      * A change the app wants to make to one of the ledger's own files, waiting to be shown to
@@ -288,6 +291,8 @@ class MainActivity : ComponentActivity() {
 
     internal fun openProject(app: BeancountApplication, projectId: String) {
         val ledgerPath = app.workspace.mainFile(projectId).absolutePath
+        // A file left open from another ledger is closed there, before this one takes its place.
+        app.editorController.openedIn?.takeIf { it != projectId }?.let(app.editorController::close)
         app.projectsState.open(projectId)
         // Before anything can sync: the mirror and GitHub sync answer for this project only.
         app.mirror.useProject(projectId)
@@ -297,7 +302,7 @@ class MainActivity : ComponentActivity() {
         mirrorFolder = app.mirror.folderUri
         mirrorEnabled = app.mirror.enabled
         app.templatesState.open(projectId)
-        app.shareRulesState.open(projectId)
+        openShareState(app, projectId)
         app.pluginsState.openProject(app.workspace.projectDir(projectId))
         app.packagesState.refresh()   // shared by every ledger; only needs what is on disk
         app.scriptRunner.onProjectOpened(app.workspace.mainFile(projectId))
@@ -382,8 +387,16 @@ class MainActivity : ComponentActivity() {
         notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    override fun onDestroy() {
+        val app = application as BeancountApplication
+        // Let go of this activity, unless a newer one has already taken its place.
+        if (app.dropActivityMessage === dropMessage) app.dropActivityMessage = {}
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        (application as BeancountApplication).dropActivityMessage = dropMessage
 
         // Says out loud what API 35+ already does to a targetSdk-35+ app: draw it behind the
         // system bars. Measured, this line changes nothing on API 36 — the platform had
@@ -396,7 +409,7 @@ class MainActivity : ComponentActivity() {
         val app = application as BeancountApplication
 
         // A setup killed mid-creation leaves a staging folder; nothing else would ever remove it.
-        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { app.workspace.sweepStaleStaging() } }
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { bestEffort { app.workspace.sweepStaleStaging() } }
         app.projectsState.refresh()
         hideWidgetAmounts = io.github.pintofi.beanbook.app.widget.WidgetPreferences(this).hideAmounts()
         backupFolder = app.backupSettings.folderUri()
@@ -450,6 +463,7 @@ class MainActivity : ComponentActivity() {
             // The colour belongs to the open project; reading the map is what makes a change redraw.
             val colour = projectColours[themeProjectId] ?: app.themeSettings.colourOf(themeProjectId)
             val dynamicColour = colour is ProjectColour.Dynamic
+            StartupTheme(themeChoice)
             BeancountTheme(
                 choice = themeChoice,
                 dynamicColour = dynamicColour,
@@ -509,6 +523,7 @@ class MainActivity : ComponentActivity() {
                     val editorChecks by app.editorController.checks.collectAsStateWithLifecycle()
                     val templates by app.templatesState.templates.collectAsStateWithLifecycle()
                     val shareRules by app.shareRulesState.rules.collectAsStateWithLifecycle()
+                    val layouts by app.messageLayoutsState.layouts.collectAsStateWithLifecycle()
                     val documentPages by app.documentCapture.pages.collectAsStateWithLifecycle()
                     // Survives rotation: the scanner is a mode, and turning the phone to fit a
                     // wide receipt must not drop you back into the form mid-stack.
@@ -548,6 +563,10 @@ class MainActivity : ComponentActivity() {
                     }
                     FollowDiskChanges(app, activeId)
                     FollowReminders(app, activeId)
+                    FollowCaptured(app, activeId)
+                    TidyLeftovers(app, activeId)
+                    RefreshFilesAfterMirror(app)
+                    FollowLedgerFiles(app)
                     val scriptRunning by app.scriptRunner.running.collectAsStateWithLifecycle()
                     val scriptOutcome by app.scriptRunner.outcome.collectAsStateWithLifecycle()
                     val scriptMessage by app.scriptRunner.message.collectAsStateWithLifecycle()
@@ -659,7 +678,7 @@ class MainActivity : ComponentActivity() {
                         onSaveTemplate = { app.templatesState.save(it) },
                         onDeleteTemplate = { app.templatesState.delete(it) },
                         onSaveDirective = { draft -> saveDirective(app, activeId!!, ledger, draft) },
-                        entryFiles = entryFilesSettings(app, activeId!!, ledger, shareRules),
+                        entryFiles = entryFilesSettings(app, activeId!!, ledger, shareRules, layouts),
                         entryDraft = entryDraftHandle(app, activeId!!),
                         saveTargets = if (remoteStatus is EngineStatus.Serving) {
                             null

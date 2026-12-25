@@ -16,6 +16,7 @@ import io.github.pintofi.beanbook.app.BeancountApplication
 import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.core.data.BackupArchive
 import io.github.pintofi.beanbook.core.data.BackupRetention
+import io.github.pintofi.beanbook.core.domain.bestEffort
 import java.time.Duration
 import java.time.Instant
 
@@ -85,7 +86,7 @@ class ScheduledBackupWorker(
             Result.success()
         }.getOrElse { failure ->
             Log.w(TAG, "scheduled backup failed", failure)
-            runCatching { started?.delete() }
+            bestEffort { started?.delete() }
             settings.recordRun(
                 Instant.now(),
                 success = false,

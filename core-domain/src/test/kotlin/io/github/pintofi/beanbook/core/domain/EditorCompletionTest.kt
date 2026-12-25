@@ -78,4 +78,12 @@ class EditorCompletionTest {
         assertEquals(Kind.CURRENCY to "CN", kindAt("2026-01-01 open Assets:储蓄卡 CN"))
         assertEquals(Kind.ACCOUNT to "Eq", kindAt("2026-01-01 pad Assets:储蓄卡 Eq"))
     }
+
+    @Test fun `an account with letters outside ASCII is completed around`() {
+        fun kind(line: String) = EditorCompletion.at(line, line.length)?.kind
+
+        assertEquals(EditorCompletion.Kind.ACCOUNT, kind("2026-01-01 pad Assets:Girokonto-Süd Equity:"))
+        assertEquals(EditorCompletion.Kind.CURRENCY, kind("2026-01-01 open Assets:Girokonto-Süd EU"))
+        assertEquals(EditorCompletion.Kind.CURRENCY, kind("2026-01-01 open Активы:Банк EU"))
+    }
 }

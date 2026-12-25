@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import io.github.pintofi.beanbook.app.R
 
 import androidx.compose.ui.res.stringResource
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,8 +16,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,8 +27,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.clearFocusOnBlankTap
 import io.github.pintofi.beanbook.core.domain.PageLayout
 import io.github.pintofi.beanbook.core.domain.PageSize
 
@@ -66,6 +68,7 @@ internal fun PageSizeDialog(
 ) {
     var picked by rememberSaveable { mutableStateOf(current) }
     AlertDialog(
+        modifier = Modifier.clearFocusOnBlankTap(),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.page_size)) },
         text = {
@@ -89,7 +92,13 @@ internal fun PageSizeDialog(
                 }
             }
         },
-        confirmButton = { Button(onClick = { onUse(picked) }) { Text(stringResource(R.string.use)) } },
-        dismissButton = { OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { Button(
+            onClick = { onUse(picked) },
+            shapes = ButtonDefaults.shapes(),
+        ) { Text(stringResource(R.string.use)) } },
+        dismissButton = { TonalButton(
+            onClick = onDismiss,
+            shapes = ButtonDefaults.shapes(),
+        ) { Text(stringResource(R.string.cancel)) } },
     )
 }

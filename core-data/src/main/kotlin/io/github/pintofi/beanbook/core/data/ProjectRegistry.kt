@@ -1,5 +1,6 @@
 package io.github.pintofi.beanbook.core.data
 
+import io.github.pintofi.beanbook.core.domain.bestEffort
 import java.io.File
 import java.util.Locale
 
@@ -58,6 +59,37 @@ class ProjectRegistry(
 ) {
 
     private val activeFile: File get() = File(stateDir, "active-project")
+
+    // Once per process, before anything can create a ledger: see forgetOrphanedMirrors.
+    init {
+        forgetOrphanedMirrors()
+    }
+
+    /**
+     * Takes the mirror state away from ids that have no project folder, which the trash used to leave behind, so
+     * that a ledger created or imported under such an id does not send its files to the old one's folder. The
+     * settings go to the newest trashed ledger of that id, or are deleted when there is none. Only the app's own
+     * records are touched, nothing in any folder.
+     */
+    private fun forgetOrphanedMirrors() {
+        // Unreadable is not empty: with no listing, nothing is known to be an orphan. A restore cut off half way
+        // leaves only the set-aside copy, which still owns its mirror.
+        val owners = workspace.projectsDir.list()?.map { it.substringBefore(RestorePlan.PREVIOUS_SUFFIX) }
+            ?: return
+        stateDir.list().orEmpty().forEach { name ->
+            val kind = MIRROR_FILES.firstOrNull { name.startsWith("$it-") } ?: return@forEach
+            val id = name.removePrefix("$kind-")
+            if (id in owners) return@forEach
+            // One file that cannot be moved must not stop the app starting.
+            bestEffort {
+                val live = File(stateDir, name)
+                val kept = trashed().firstOrNull { it.name.substringBeforeLast('-') == id }
+                    ?.let { File(it.parentFile, "${it.name}.$kind") }
+                if (kept != null && !kept.exists()) moveFile(live, kept) else live.delete()
+                MirrorState(workspace).clear(id)
+            }
+        }
+    }
 
     /**
      * The open project, or null. A file that is empty (a write the device lost power in the middle of)
@@ -139,8 +171,14 @@ class ProjectRegistry(
         moveFile(workspace.templatesDir.resolve("$projectId.templates"), templatesBeside(target))
         moveFile(workspace.entryFilesDir.resolve(projectId), entryFilesBeside(target))
         moveFile(workspace.shareRulesDir.resolve(projectId), shareRulesBeside(target))
+        moveFile(workspace.messageLayoutsDir.resolve(projectId), layoutsBeside(target))
         // An entry half typed is not carried to the trash: nobody is looking at it any more.
         workspace.entryDraftsDir.resolve(projectId).delete()
+        // The mirror's folder goes too, or a new project with this id would send its files over the old one's.
+        mirrorSettings(projectId, target).forEach { (live, kept) -> moveFile(live, kept) }
+        // What was last synced is dropped, not kept: the folder may change while the project is in the trash,
+        // and with no record a file that differs is a conflict to choose on.
+        MirrorState(workspace).clear(projectId)
         // Deleting the project that is open leaves another one open, the most recently changed, when
         // there is one: the person is not sent to the first-run screen with projects still there.
         // Deleting any other project leaves the open one alone.
@@ -187,6 +225,13 @@ class ProjectRegistry(
         if (shareRules.isFile && !workspace.shareRulesDir.resolve(projectId).exists()) {
             moveFile(shareRules, workspace.shareRulesDir.resolve(projectId))
         }
+        val layouts = layoutsBeside(trashed)
+        if (layouts.isFile && !workspace.messageLayoutsDir.resolve(projectId).exists()) {
+            moveFile(layouts, workspace.messageLayoutsDir.resolve(projectId))
+        }
+        // Its own settings replace any left under this id, and a record written since it was trashed goes.
+        mirrorSettings(projectId, trashed).forEach { (live, kept) -> moveFile(kept, live) }
+        MirrorState(workspace).clear(projectId)
         return projectId
     }
 
@@ -214,6 +259,8 @@ class ProjectRegistry(
         templatesBeside(folder).delete()
         entryFilesBeside(folder).delete()
         shareRulesBeside(folder).delete()
+        layoutsBeside(folder).delete()
+        mirrorSettings(folder.name, folder).forEach { (_, kept) -> kept.delete() }
         return folder.deleteRecursively()
     }
 
@@ -223,6 +270,8 @@ class ProjectRegistry(
         templatesBeside(it).delete()
         entryFilesBeside(it).delete()
         shareRulesBeside(it).delete()
+        layoutsBeside(it).delete()
+        mirrorSettings(it.name, it).forEach { (_, kept) -> kept.delete() }
         it.deleteRecursively()
     }
 
@@ -232,7 +281,19 @@ class ProjectRegistry(
     /** A trashed project's share rules: `<folder>.sharerules`, beside the trashed folder. */
     private fun shareRulesBeside(folder: File) = File(folder.parentFile, folder.name + ".sharerules")
 
+    /** A trashed project's message layouts: `<folder>.layouts`, beside the trashed folder. */
+    private fun layoutsBeside(folder: File) = File(folder.parentFile, folder.name + ".layouts")
+
     private fun templatesBeside(folder: File) = File(folder.parentFile, folder.name + ".templates")
+
+    /**
+     * The app's mirror files for [projectId], each with where it waits beside the trashed [folder]. The names are
+     * the app's `MirrorSettings` and `MirrorHistory` ones.
+     */
+    private fun mirrorSettings(projectId: String, folder: File) =
+        MIRROR_FILES.map {
+            File(stateDir, "$it-$projectId") to File(folder.parentFile, "${folder.name}.$it")
+        }
 
     /** Moves [from] to [to] when it exists, copying if a rename is not possible. */
     private fun moveFile(from: File, to: File) {
@@ -261,6 +322,8 @@ class ProjectRegistry(
 
     companion object {
         private const val TITLE_SCAN_LINES = 50
+
+        private val MIRROR_FILES = listOf("mirror-folder", "mirror-enabled", "mirror-last-pass", "mirror-history")
 
         /** `option "title" "..."`, with whatever follows it (a comment, trailing spaces) ignored. */
         private val ESCAPE = Regex("""\\(.)""")

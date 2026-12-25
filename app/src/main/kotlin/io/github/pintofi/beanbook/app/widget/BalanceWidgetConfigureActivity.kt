@@ -1,28 +1,28 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.pintofi.beanbook.app.widget
 
-import io.github.pintofi.beanbook.app.R
-
-import androidx.compose.ui.res.stringResource
-
+import io.github.pintofi.beanbook.app.ui.theme.AccentPalette
+import io.github.pintofi.beanbook.app.ui.theme.ProjectColour
+import io.github.pintofi.beanbook.app.BeancountApplication
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.os.Bundle
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,10 +33,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.activity.ComponentActivity
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.ui.OutlinedTextField
 import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme
 import io.github.pintofi.beanbook.core.data.WidgetCache
 
@@ -94,8 +96,18 @@ class BalanceWidgetConfigureActivity : ComponentActivity() {
         val currentAccounts = WidgetAccounts(this).accountsFor(widgetId)
         val currentOption = WidgetOptions(this).optionFor(widgetId)
 
+        // The same look as the app: its theme, the open ledger's colour and the reading options.
+        val app = application as BeancountApplication
+        val colour = app.themeSettings.colourOf(app.registry.activeProjectId())
+        val choice = app.themeSettings.choice.value
+        val comfort = app.themeSettings.comfort.value
         setContent {
-            BeancountTheme {
+            BeancountTheme(
+                choice = choice,
+                dynamicColour = colour is ProjectColour.Dynamic,
+                accent = (colour as? ProjectColour.Palette)?.palette ?: AccentPalette.TEAL,
+                comfort = comfort,
+            ) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     ChooseAccounts(
                         accounts = accounts,
@@ -180,63 +192,45 @@ internal fun ChooseAccounts(
         val needle = filter.trim()
         val offered = accounts.filter { needle.isEmpty() || it.contains(needle, ignoreCase = true) }
         LazyColumn(modifier = Modifier.weight(1f)) {
-            items(offered) { account ->
+            itemsIndexed(offered) { index, account ->
                 val isPicked = account in picked
                 val accountDesc = stringResource(R.string.widget_show_balance_cd, account)
-                ListItem(
-                    headlineContent = { Text(account) },
-                    trailingContent = {
-                        io.github.pintofi.beanbook.app.ui.SquircleCheckbox(
-                            checked = isPicked,
-                            // Null, so the row owns the click: a checkbox with its own
-                            // handler beside a clickable row gives a screen reader two
-                            // targets that do the same thing.
-                            onCheckedChange = null,
-                        )
+                SegmentedListItem(
+                    checked = isPicked,
+                    onCheckedChange = { on ->
+                        if (on) picked.add(account) else {
+                            picked.remove(account)
+                            subsets.remove(account)
+                        }
                     },
+                    shapes = ListItemDefaults.segmentedShapes(index, offered.size),
                     modifier = Modifier
-                        .toggleable(
-                            value = isPicked,
-                            onValueChange = { on ->
-                                if (on) picked.add(account) else {
-                                    picked.remove(account)
-                                    subsets.remove(account)
-                                }
-                            },
-                        )
+                        .padding(horizontal = 16.dp, vertical = ListItemDefaults.SegmentedGap / 2)
                         .semantics { contentDescription = accountDesc },
-                )
+                ) { Text(account) }
                 // One row a commodity, selectable like the accounts, once the account is chosen.
                 val held = commodities[account].orEmpty()
                 if (isPicked && held.size > 1) {
                     val chosen = subsets[account].orEmpty().ifEmpty { held.toSet() }
-                    held.forEach { commodity ->
+                    held.forEachIndexed { at, commodity ->
                         val on = commodity in chosen
                         val commodityDesc = stringResource(R.string.widget_show_commodity_cd, commodity, account)
-                        ListItem(
-                            headlineContent = { Text(commodity) },
-                            trailingContent = { Checkbox(checked = on, onCheckedChange = null) },
+                        SegmentedListItem(
+                            checked = on,
+                            onCheckedChange = { nowOn ->
+                                val next = if (nowOn) chosen + commodity else chosen - commodity
+                                // At least one stays: none would be a widget with nothing in it.
+                                if (next.isNotEmpty()) {
+                                    if (next.size == held.size) subsets.remove(account) else subsets[account] = next
+                                }
+                            },
+                            shapes = ListItemDefaults.segmentedShapes(at, held.size),
                             modifier = Modifier
-                                .padding(start = 24.dp)
-                                .toggleable(
-                                    value = on,
-                                    onValueChange = { nowOn ->
-                                        val next = if (nowOn) chosen + commodity else chosen - commodity
-                                        // At least one stays: none would be a widget with nothing in it.
-                                        if (next.isNotEmpty()) {
-                                            if (next.size == held.size) {
-                                                subsets.remove(account)
-                                            } else {
-                                                subsets[account] = next
-                                            }
-                                        }
-                                    },
-                                )
+                                .padding(start = 40.dp, end = 16.dp, bottom = ListItemDefaults.SegmentedGap)
                                 .semantics { contentDescription = commodityDesc },
-                        )
+                        ) { Text(commodity) }
                     }
                 }
-                HorizontalDivider()
             }
         }
         Button(
@@ -256,6 +250,7 @@ internal fun ChooseAccounts(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
+            shapes = ButtonDefaults.shapes(),
         ) {
             Text(
                 when {

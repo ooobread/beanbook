@@ -1,7 +1,12 @@
 package io.github.pintofi.beanbook.app.ui
 
+import io.github.pintofi.beanbook.app.BackDrag
+import io.github.pintofi.beanbook.app.LocalPeeked
 import io.github.pintofi.beanbook.app.R
-
+import io.github.pintofi.beanbook.app.backPreview
+import io.github.pintofi.beanbook.app.ledgerBack
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -10,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -17,15 +23,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -52,6 +56,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.documents.PageReviewActions
 import io.github.pintofi.beanbook.core.domain.CapturedPages
 import io.github.pintofi.beanbook.core.domain.PageEdit
@@ -101,7 +106,6 @@ fun PageReviewScreen(
     ) { latest.size }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    var menu by remember { mutableStateOf(false) }
     var choosingSize by rememberSaveable { mutableStateOf(false) }
     var undo by remember { mutableStateOf<UndoOffer?>(null) }
     var cropping by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -157,129 +161,132 @@ fun PageReviewScreen(
     if (cropping != null && (croppingPage == null || croppingPage.source != croppingSource)) {
         cropping = null
     }
-    if (cropping != null && croppingPage != null) {
-        val index = cropping!!
-        CropPageScreen(
-            file = fileFor(croppingPage.source),
-            initial = croppingPage.crop,
-            initialRotation = croppingPage.rotation,
-            onCropped = { quad, rotation ->
-                edit(PageEdit.Crop(index, quad, rotation))
-                cropping = null
-            },
-            onDismiss = { cropping = null },
-            modifier = modifier,
-        )
-        return
-    }
+    // The crop lies over the review, which is composed beneath it only while Back is drawing the crop away.
+    val cropDrag = remember { BackDrag() }
+    val cropOpen = cropping != null && croppingPage != null
+    val reviewPage: @Composable () -> Unit = {
+        val drawnBack = ledgerBack(enabled = true, preview = true, onBack = onBack)
+        androidx.compose.runtime.LaunchedEffect(notice) {
+            notice?.let { snackbar.showSnackbar(it, duration = SnackbarDuration.Long) }
+        }
 
-    androidx.activity.compose.BackHandler(enabled = true) { onBack() }
-    androidx.compose.runtime.LaunchedEffect(notice) {
-        notice?.let { snackbar.showSnackbar(it, duration = SnackbarDuration.Long) }
-    }
-
-    if (choosingSize) {
-        PageSizeDialog(
-            current = pages.pageSize,
-            localPaper = remember { io.github.pintofi.beanbook.app.documents.localPaper() },
-            onUse = {
-                choosingSize = false
-                edit(PageEdit.Resize(it))
-            },
-            onDismiss = { choosingSize = false },
-        )
-    }
-
-    val title = if (pages.isEmpty) {
-        stringResource(R.string.review_title_empty)
-    } else {
-        stringResource(R.string.viewer_page_of, shown + 1, pages.size)
-    }
-    val removePageCd = stringResource(R.string.scanner_remove_page_cd, shown + 1)
-    val moreActionsCd = stringResource(R.string.review_more_actions_cd)
-    val titleUnderBar = LocalDensity.current.fontScale >= LARGE_FONT
-    val pageRemovedMessage = stringResource(R.string.review_page_removed, shown + 1)
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = { if (!titleUnderBar) ReviewTitle(title) },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.semantics { contentDescription = backLabel },
-                    ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
+        if (choosingSize) {
+            PageSizeDialog(
+                current = pages.pageSize,
+                localPaper = remember { io.github.pintofi.beanbook.app.documents.localPaper() },
+                onUse = {
+                    choosingSize = false
+                    edit(PageEdit.Resize(it))
                 },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            edit(
-                                PageEdit.Remove(shown),
-                                pageRemovedMessage,
-                            )
-                        },
-                        enabled = !pages.isEmpty,
-                        modifier = Modifier.semantics { contentDescription = removePageCd },
-                    ) { Icon(Icons.Filled.Delete, contentDescription = null) }
-                    // Moving a page is in words, in a menu, as well as by dragging on the strip: the
-                    // arrows that used to sit under the page read as "next page".
-                    androidx.compose.foundation.layout.Box {
-                        IconButton(
-                            onClick = { menu = true },
-                            enabled = !pages.isEmpty,
-                            modifier = Modifier.semantics { contentDescription = moreActionsCd },
-                        ) { Icon(Icons.Filled.MoreVert, contentDescription = null) }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.review_move_page_earlier, shown + 1)) },
-                                enabled = shown > 0,
-                                onClick = { menu = false; edit(PageEdit.Move(shown, shown - 1)) },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.review_move_page_later, shown + 1)) },
-                                enabled = shown < pages.size - 1,
-                                onClick = { menu = false; edit(PageEdit.Move(shown, shown + 1)) },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.review_page_size_item, pages.pageSize.label())) },
-                                onClick = { menu = false; choosingSize = true },
-                            )
-                        }
-                    }
-                },
+                onDismiss = { choosingSize = false },
             )
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            if (titleUnderBar) {
-                // At a large font the title does not fit beside the bar's icons, and a title is
-                // never cut short: it goes on its own line, where it may wrap.
-                Text(
-                    title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.padding(horizontal = 16.dp).semantics { heading() },
-                )
-            }
-            if (pages.isEmpty) {
-                EmptyReview(onDone, onAddPage)
-            } else {
-                ReviewBody(
-                    pages = pages,
-                    fileFor = fileFor,
-                    pager = pager,
-                    shown = shown,
-                    onShow = ::show,
-                    onEdit = { e, m -> edit(e, m) },
-                    onCrop = {
-                        croppingSource = pages.pages[shown].source
-                        cropping = shown
+        }
+
+        val title = if (pages.isEmpty) {
+            stringResource(R.string.review_title_empty)
+        } else {
+            stringResource(R.string.viewer_page_of, shown + 1, pages.size)
+        }
+        val removePageCd = stringResource(R.string.scanner_remove_page_cd, shown + 1)
+        val moreActionsCd = stringResource(R.string.review_more_actions_cd)
+        val pageRemovedMessage = stringResource(R.string.review_page_removed, shown + 1)
+        val titleUnderBar = LocalDensity.current.fontScale >= LARGE_FONT
+        Scaffold(
+            modifier = Modifier.backPreview(drawnBack).fillMaxSize(),
+            topBar = {
+                TopAppBar(
+                    title = { if (!titleUnderBar) ReviewTitle(title) },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.semantics { contentDescription = backLabel },
+                            shapes = IconButtonDefaults.shapes(),
+                        ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
                     },
-                    onDone = onDone,
-                    onRetake = onRetake?.let { retake -> { retake(shown) } },
-                    onAddPage = onAddPage,
+                    actions = {
+                        IconButton(
+                            onClick = { edit(PageEdit.Remove(shown), pageRemovedMessage) },
+                            enabled = !pages.isEmpty,
+                            modifier = Modifier.semantics { contentDescription = removePageCd },
+                            shapes = IconButtonDefaults.shapes(),
+                        ) { Icon(Icons.Filled.Delete, contentDescription = null) }
+                        // Moving a page is in words, in a menu, as well as by dragging on the strip: the
+                        // arrows that used to sit under the page read as "next page".
+                        OverflowMenu(
+                            moreActionsCd,
+                            listOf(
+                                MenuAction(
+                                    stringResource(R.string.review_move_page_earlier, shown + 1),
+                                    enabled = shown > 0,
+                                ) {
+                                    edit(PageEdit.Move(shown, shown - 1))
+                                },
+                                MenuAction(
+                                    stringResource(R.string.review_move_page_later, shown + 1),
+                                    enabled = shown < pages.size - 1,
+                                ) {
+                                    edit(PageEdit.Move(shown, shown + 1))
+                                },
+                                MenuAction(
+                                    stringResource(R.string.review_page_size_item, pages.pageSize.label()),
+                                ) { choosingSize = true },
+                            ),
+                            enabled = !pages.isEmpty,
+                        )
+                    },
                 )
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { padding ->
+            Column(Modifier.padding(padding).fillMaxSize()) {
+                if (titleUnderBar) {
+                    // At a large font the title does not fit beside the bar's icons, and a title is
+                    // never cut short: it goes on its own line, where it may wrap.
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.padding(horizontal = 16.dp).semantics { heading() },
+                    )
+                }
+                if (pages.isEmpty) {
+                    EmptyReview(onDone, onAddPage)
+                } else {
+                    ReviewBody(
+                        pages = pages,
+                        fileFor = fileFor,
+                        pager = pager,
+                        shown = shown,
+                        onShow = ::show,
+                        onEdit = { e, m -> edit(e, m) },
+                        onCrop = {
+                            croppingSource = pages.pages[shown].source
+                            cropping = shown
+                        },
+                        onDone = onDone,
+                        onRetake = onRetake?.let { retake -> { retake(shown) } },
+                        onAddPage = onAddPage,
+                    )
+                }
             }
+        }
+    }
+    Box(modifier) {
+        if (!cropOpen || cropDrag.showing) {
+            CompositionLocalProvider(LocalPeeked provides (cropOpen || LocalPeeked.current)) { reviewPage() }
+        }
+        if (cropOpen) {
+            val index = cropping!!
+            CropPageScreen(
+                file = fileFor(croppingPage.source),
+                initial = croppingPage.crop,
+                initialRotation = croppingPage.rotation,
+                onCropped = { quad, rotation ->
+                    edit(PageEdit.Crop(index, quad, rotation))
+                    cropping = null
+                },
+                onDismiss = { cropping = null },
+                backDrag = cropDrag,
+            )
         }
     }
 }
@@ -302,11 +309,17 @@ private fun EmptyReview(onDone: () -> Unit, onAddPage: (() -> Unit)?) {
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         onAddPage?.let {
-            OutlinedButton(onClick = it, modifier = Modifier.padding(top = 16.dp)) { Text(
+            TonalButton(
+                onClick = it, modifier = Modifier.padding(top = 16.dp),
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(
                 stringResource(R.string.add_page),
             ) }
         }
-        Button(onClick = onDone, enabled = false, modifier = Modifier.padding(top = 16.dp)) {
+        Button(
+            onClick = onDone, enabled = false, modifier = Modifier.padding(top = 16.dp),
+            shapes = ButtonDefaults.shapes(),
+        ) {
             Text(stringResource(R.string.finish_with_0_pages))
         }
     }
@@ -357,9 +370,23 @@ private fun ReviewBody(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            onAddPage?.let { OutlinedButton(onClick = it) { Text(stringResource(R.string.add_page)) } }
-            Button(onClick = onDone) {
-                Text(pluralStringResource(R.plurals.review_finish_with_pages, pages.size, pages.size))
+            onAddPage?.let { TonalButton(
+                onClick = it,
+                modifier = Modifier.align(Alignment.CenterVertically),
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(stringResource(R.string.add_page)) } }
+            // The page's main action, so it is Material's medium size; a minimum, so large text still fits.
+            val medium = ButtonDefaults.MediumContainerHeight
+            Button(
+                onClick = onDone,
+                modifier = Modifier.heightIn(min = medium),
+                shapes = ButtonDefaults.shapesFor(medium),
+                contentPadding = ButtonDefaults.contentPaddingFor(medium),
+            ) {
+                Text(
+                    pluralStringResource(R.plurals.review_finish_with_pages, pages.size, pages.size),
+                    style = ButtonDefaults.textStyleFor(medium),
+                )
             }
         }
     }

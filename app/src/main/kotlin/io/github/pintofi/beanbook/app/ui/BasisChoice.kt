@@ -43,6 +43,7 @@ internal fun BasisChoice(
         onSelect = { store.write(it) },
         label = { labels.getValue(it) },
         describe = describe ?: defaultDescribe,
+        // The filled segment says which is on; a tick beside it pushed "Market value" onto two lines.
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Measure.gutter)

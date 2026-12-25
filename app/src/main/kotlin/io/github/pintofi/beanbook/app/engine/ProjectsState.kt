@@ -56,6 +56,10 @@ class ProjectsState(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    fun clearMessage() {
+        _message.value = null
+    }
+
     private val _onboarding = MutableStateFlow(false)
 
     /** True while the setup is on screen with a project open, because a new one is being added. */
@@ -442,6 +446,7 @@ class ProjectsState(
             io.github.pintofi.beanbook.core.data.AppDataGroup.TEMPLATES,
             io.github.pintofi.beanbook.core.data.AppDataGroup.ENTRY_FILES,
             io.github.pintofi.beanbook.core.data.AppDataGroup.SHARE_RULES,
+            io.github.pintofi.beanbook.core.data.AppDataGroup.MESSAGE_LAYOUTS,
             io.github.pintofi.beanbook.core.data.AppDataGroup.COLOUR,
         )
 

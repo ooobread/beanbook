@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.pintofi.beanbook.app.BeancountApplication
 import io.github.pintofi.beanbook.app.ui.DetailsReason
 import io.github.pintofi.beanbook.app.ui.EditorState
+import io.github.pintofi.beanbook.app.ui.FolderRow
 import io.github.pintofi.beanbook.app.ui.MirrorBadge
 import io.github.pintofi.beanbook.core.data.BackupArchive
 import io.github.pintofi.beanbook.core.data.FolderListing
@@ -32,6 +33,11 @@ class EditorFilesTest {
     private val projectDir get() = app.workspace.projectDir(id)
 
     @Before fun setUp() {
+        controller.close(id)
+        controller.clearProblem()
+        app.undo.dismiss() // an offer left by an earlier test would be undone in its place
+        io.github.pintofi.beanbook.core.data.FileTrash(app.workspace).empty(id)
+        runBlocking { app.drafts.clear(id, "files/beangrow.pbtxt") }
         projectDir.deleteRecursively()
         app.workspace.createProject(id, title = "Editor files test")
         put("files/beangrow.pbtxt", "group { name: \"x\" }\n")
@@ -118,6 +124,204 @@ class EditorFilesTest {
         assertTrue(before.isNotEmpty())
     }
 
+    private suspend fun row(path: String, main: Boolean = false, ledger: Boolean = false) = FolderRow(
+        FolderListing.list(projectDir, path.substringBeforeLast('/', ""))!!.first { it.relativePath == path },
+        isMain = main,
+        readByLedger = ledger,
+    )
+
+    private suspend fun problemAfter(act: () -> Unit): FileProblem {
+        controller.clearProblem()
+        act()
+        return withTimeout(20_000) { controller.problem.first { it != null } }!!.problem
+    }
+
+    @Test fun aNewFileIsMadeEmptyAndOpened() = runBlocking {
+        folder("notes")
+        controller.createFile(id, "notes", "todo.txt")
+
+        val state = withTimeout(20_000) { controller.state.first { it is EditorState.Editing } } as EditorState.Editing
+        assertEquals("notes/todo.txt", state.file.relativePath)
+        assertTrue(File(projectDir, "notes/todo.txt").readBytes().isEmpty())
+        assertNotNull(app.journal.committed(id).firstOrNull())
+    }
+
+    @Test fun aNameThatIsTakenOrBadIsRefusedAndNothingIsMade() = runBlocking {
+        folder("notes")
+        assertEquals(FileProblem.NAME_EXISTS, problemAfter { controller.createFile(id, "notes", "README.TXT") })
+        assertEquals(FileProblem.NAME_CHARS, problemAfter { controller.createFile(id, "notes", "a/b") })
+        assertEquals(FileProblem.NAME_RESERVED, problemAfter { controller.createFolder(id, "notes", ".journal") })
+        assertEquals(listOf("readme.txt"), File(projectDir, "notes").list()!!.toList())
+    }
+
+    @Test fun aNewFolderIsMade() = runBlocking {
+        folder("")
+        controller.createFolder(id, "", "archive")
+
+        withTimeout(20_000) { while (!File(projectDir, "archive").isDirectory) delay(50) }
+        assertTrue(File(projectDir, "archive").isDirectory)
+    }
+
+    @Test fun aDeletedFileGoesToTheTrashAndCanBeBroughtBackFromIt() = runBlocking {
+        val before = File(projectDir, "notes/readme.txt").readBytes()
+        controller.deleteFile(id, row("notes/readme.txt"))
+        withTimeout(20_000) { while (File(projectDir, "notes/readme.txt").exists()) delay(50) }
+
+        controller.showTrash(id)
+        val item = withTimeout(20_000) { controller.trashed.first { it.isNotEmpty() } }.single()
+        assertEquals("notes/readme.txt", item.relativePath)
+
+        controller.restore(id, item)
+        withTimeout(20_000) { while (!File(projectDir, "notes/readme.txt").exists()) delay(50) }
+        assertArrayEquals(before, File(projectDir, "notes/readme.txt").readBytes())
+        withTimeout(20_000) { controller.trashed.first { it.isEmpty() } }
+        Unit
+    }
+
+    @Test fun aDeleteCanBeUndoneThroughTheWriter() = runBlocking {
+        val before = File(projectDir, "notes/readme.txt").readBytes()
+        controller.deleteFile(id, row("notes/readme.txt"))
+        withTimeout(20_000) { while (File(projectDir, "notes/readme.txt").exists()) delay(50) }
+
+        val undone = app.writer.undoLast(id)
+
+        assertTrue("undo said $undone", undone is io.github.pintofi.beanbook.core.data.WriteResult.Committed)
+        assertArrayEquals(before, File(projectDir, "notes/readme.txt").readBytes())
+    }
+
+    @Test fun theMainFileAndFilesTheLedgerReadsAreNotDeleted() = runBlocking {
+        val main = FolderListing.list(projectDir, "")!!.first { it.name == main().name }
+        assertEquals(FileProblem.IS_MAIN, problemAfter { controller.deleteFile(id, FolderRow(main, isMain = true)) })
+        val read = row("notes/readme.txt", ledger = true)
+        assertEquals(FileProblem.LEDGER_FILE, problemAfter { controller.deleteFile(id, read) })
+        assertTrue(File(projectDir, "notes/readme.txt").exists())
+    }
+
+    @Test fun aFolderWithFilesIsNotDeletedButAnEmptyOneIs() = runBlocking {
+        val notes = FolderListing.list(projectDir, "")!!.first { it.name == "notes" }
+        assertEquals(FileProblem.NOT_EMPTY, problemAfter { controller.deleteFolder(id, notes) })
+        File(projectDir, "empty").mkdir()
+        val empty = FolderListing.list(projectDir, "")!!.first { it.name == "empty" }
+
+        controller.deleteFolder(id, empty)
+
+        withTimeout(20_000) { while (File(projectDir, "empty").exists()) delay(50) }
+    }
+
+    private suspend fun until(what: String, check: () -> Boolean) {
+        withTimeout(20_000) { while (!check()) delay(50) }
+        assertTrue(what, check())
+    }
+
+    @Test fun aCopyLeavesTheOriginalAndKeepsTheBytes() = runBlocking {
+        val before = File(projectDir, "notes/readme.txt").readBytes()
+        controller.transfer(id, row("notes/readme.txt"), "files", "readme copy.txt", copy = true)
+
+        until("the copy exists") { File(projectDir, "files/readme copy.txt").exists() }
+        assertArrayEquals(before, File(projectDir, "files/readme copy.txt").readBytes())
+        assertArrayEquals(before, File(projectDir, "notes/readme.txt").readBytes())
+    }
+
+    @Test fun aMoveAndARenameLeaveOnlyTheNewPlace() = runBlocking {
+        val before = File(projectDir, "notes/readme.txt").readBytes()
+        controller.transfer(id, row("notes/readme.txt"), "files", "readme.txt", copy = false)
+        until("moved") { File(projectDir, "files/readme.txt").exists() && !File(projectDir, "notes/readme.txt").exists() }
+        assertArrayEquals(before, File(projectDir, "files/readme.txt").readBytes())
+
+        controller.transfer(id, row("files/readme.txt"), "files", "notes.txt", copy = false)
+        until("renamed") { File(projectDir, "files/notes.txt").exists() && !File(projectDir, "files/readme.txt").exists() }
+        assertArrayEquals(before, File(projectDir, "files/notes.txt").readBytes())
+    }
+
+    @Test fun aMoveCanBeUndoneWithOneUndoThatPutsBothSidesBack() = runBlocking {
+        val before = File(projectDir, "notes/readme.txt").readBytes()
+        controller.transfer(id, row("notes/readme.txt"), "files", "moved.txt", copy = false)
+        until("moved") { File(projectDir, "files/moved.txt").exists() && !File(projectDir, "notes/readme.txt").exists() }
+        withTimeout(20_000) { app.undo.offer.first { it != null } }
+
+        app.undo.undo {}
+
+        until("put back") { File(projectDir, "notes/readme.txt").exists() && !File(projectDir, "files/moved.txt").exists() }
+        assertArrayEquals(before, File(projectDir, "notes/readme.txt").readBytes())
+    }
+
+    @Test fun aBeancountFileTheLedgerDoesNotReadCanBeIncludedAndUndone() = runBlocking {
+        put("files/extra.beancount", "2020-01-01 open Assets:Extra\n")
+        val mainBefore = main().readText()
+
+        controller.includeInMain(id, row("files/extra.beancount"))
+        until("included") { main().readText().contains("include \"files/extra.beancount\"") }
+        withTimeout(20_000) { app.undo.offer.first { it != null } }
+
+        app.undo.undo {}
+        until("taken out") { main().readText() == mainBefore }
+    }
+
+    @Test fun includingAFileTheMainFileAlreadyNamesIsSaidNotRepeated() = runBlocking {
+        put("files/extra.beancount", "2020-01-01 open Assets:Extra\n")
+        main().appendText("\ninclude \"files/extra.beancount\"\n")
+        val before = main().readText()
+
+        controller.includeInMain(id, row("files/extra.beancount"))
+
+        until("said") { controller.problem.value?.problem == FileProblem.ALREADY_INCLUDED }
+        assertEquals(before, main().readText())
+    }
+
+    @Test fun aMoveOrCopyToATakenNameIsRefusedAndNothingChanges() = runBlocking {
+        put("files/readme.txt", "other")
+        val source = row("notes/readme.txt")
+        assertEquals(
+            FileProblem.NAME_EXISTS,
+            problemAfter { controller.transfer(id, source, "files", "README.txt", copy = true) },
+        )
+        assertEquals("other", File(projectDir, "files/readme.txt").readText())
+        assertTrue(File(projectDir, "notes/readme.txt").exists())
+    }
+
+    @Test fun aFolderIsRenamedWithEverythingInItAndOneUndoBringsItBack() = runBlocking {
+        put("notes/deep/a.txt", "a\r\n")
+        File(projectDir, "notes/empty").mkdirs()
+        val folderEntry = FolderListing.list(projectDir, "")!!.first { it.relativePath == "notes" }
+        val before = File(projectDir, "notes/readme.txt").readBytes()
+
+        controller.transferFolder(id, folderEntry, "files", "papers")
+        until("moved") { File(projectDir, "files/papers/deep/a.txt").exists() && !File(projectDir, "notes").exists() }
+        assertArrayEquals(before, File(projectDir, "files/papers/readme.txt").readBytes())
+        assertTrue("an empty folder comes along", File(projectDir, "files/papers/empty").isDirectory)
+        withTimeout(20_000) { app.undo.offer.first { it != null } }
+
+        app.undo.undo {}
+
+        until("put back") { File(projectDir, "notes/deep/a.txt").exists() && !File(projectDir, "files/papers").exists() }
+        assertArrayEquals(before, File(projectDir, "notes/readme.txt").readBytes())
+        assertTrue(File(projectDir, "notes/empty").isDirectory)
+    }
+
+    @Test fun aFolderIsNotMovedIntoItselfOrOntoATakenNameOrWithTheMainFileIn() = runBlocking {
+        put("notes/deep/a.txt", "a")
+        val notes = FolderListing.list(projectDir, "")!!.first { it.relativePath == "notes" }
+        assertEquals(FileProblem.FOLDER_INTO_ITSELF, problemAfter { controller.transferFolder(id, notes, "notes/deep", "x") })
+        assertEquals(FileProblem.NAME_EXISTS, problemAfter { controller.transferFolder(id, notes, "", "files") })
+        val top = FolderListing.list(projectDir, "")!!
+        assertTrue(top.any { it.relativePath == "notes" })
+        // the ledger is read from a file inside this folder
+        File(projectDir, "files/inc.beancount").writeText("; x\n")
+        controller.showFolder(id, "", setOf(main().absolutePath, File(projectDir, "files/inc.beancount").absolutePath), emptySet()) { null }
+        val files = top.first { it.relativePath == "files" }
+        assertEquals(FileProblem.FOLDER_HAS_LEDGER_FILE, problemAfter { controller.transferFolder(id, files, "notes", "files2") })
+        assertTrue(File(projectDir, "files/inc.beancount").exists())
+    }
+
+    @Test fun theMainFileAndLedgerFilesCannotBeMoved() = runBlocking {
+        val main = FolderListing.list(projectDir, "")!!.first { it.name == main().name }
+        val mainRow = FolderRow(main, isMain = true)
+        assertEquals(FileProblem.IS_MAIN, problemAfter { controller.transfer(id, mainRow, "files", "x.beancount", false) })
+        val read = row("notes/readme.txt", ledger = true)
+        assertEquals(FileProblem.LEDGER_FILE, problemAfter { controller.transfer(id, read, "files", "x.txt", false) })
+        assertTrue(File(projectDir, "notes/readme.txt").exists())
+    }
+
     @Test fun aFileThatVanishedOpensAsGoneInsteadOfCrashing() = runBlocking {
         val entry = FolderListing.list(projectDir, "files")!!.first { it.name == "beangrow.pbtxt" }
         File(projectDir, "files/beangrow.pbtxt").delete()
@@ -127,6 +331,84 @@ class EditorFilesTest {
 
         val state = withTimeout(20_000) { controller.state.first { it != EditorState.Idle } }
         assertEquals(DetailsReason.GONE, (state as EditorState.Details).reason)
+    }
+
+    private suspend fun editing(path: String) = stateOf(path) as EditorState.Editing
+
+    private suspend fun settled() = withTimeout(20_000) {
+        controller.message.first { it != null && !it.endsWith("…") }
+    }
+
+    @Test fun closingAFileNothingWasTypedIntoLeavesNoDraft() = runBlocking {
+        val open = editing("files/beangrow.pbtxt")
+
+        controller.updateText(id, open.text)
+        controller.close(id)
+        delay(1_000)
+
+        assertNull(app.drafts.load(id, "files/beangrow.pbtxt"))
+    }
+
+    @Test fun closingAnEditedFileKeepsItsTypingAndLosesItsMessage() = runBlocking {
+        val open = editing("files/beangrow.pbtxt")
+        controller.updateText(id, open.text + "typed")
+        controller.save(id) {}
+        assertEquals("Saved.", settled())
+        controller.updateText(id, open.text + "typed more")
+
+        controller.close(id)
+        delay(1_000)
+
+        assertNull(controller.message.value)
+        assertEquals(open.text + "typed more", app.drafts.load(id, "files/beangrow.pbtxt")?.text)
+    }
+
+    @Test fun aFileShownAsDetailsClosesWithoutBeingNamed() = runBlocking {
+        stateOf("files/scan.pdf")
+
+        controller.close()
+
+        assertEquals(EditorState.Idle, controller.state.value)
+    }
+
+    @Test fun aDraftNothingWasTypedIntoIsDroppedEvenAfterTheFileChanged() = runBlocking {
+        val file = File(projectDir, "files/beangrow.pbtxt")
+        app.drafts.save(id, "files/beangrow.pbtxt", file.readText(), BackupArchive.sha256(file))
+        file.appendText("changed elsewhere\n")
+
+        val state = editing("files/beangrow.pbtxt")
+
+        assertFalse(state.restoredDraft)
+        assertEquals(file.readText(), state.text)
+        assertNull(app.drafts.load(id, "files/beangrow.pbtxt"))
+    }
+
+    @Test fun typingPutBackWhileASaveRunsIsNotLost() = runBlocking {
+        val state = editing("files/beangrow.pbtxt")
+        val file = File(projectDir, "files/beangrow.pbtxt")
+        controller.updateText(id, state.text + "added\n")
+
+        controller.save(id) {}
+        until("saving") { controller.message.value != null }
+        controller.updateText(id, state.text)
+        controller.close()
+
+        until("written back as the draft") { app.drafts.load(id, "files/beangrow.pbtxt")?.text == state.text }
+        assertTrue(file.readText().endsWith("added\n"))
+    }
+
+    @Test fun aSaveThatFinishesAfterItsFileWasClosedDoesNotOpenItAgain() = runBlocking {
+        val open = editing("files/beangrow.pbtxt")
+        controller.updateText(id, open.text + "typed")
+
+        controller.save(id) {}
+        controller.close(id)
+        settled()
+
+        assertEquals(EditorState.Idle, controller.state.value)
+        assertEquals(open.text + "typed", File(projectDir, "files/beangrow.pbtxt").readText())
+        delay(1_000)
+        assertNull("the text is saved, so there is nothing to restore", app.drafts.load(id, "files/beangrow.pbtxt"))
     }
 
     @Test fun savingAConfigFileWritesItsExactBytesThroughTheWriterAndUndoCanTakeItBack() = runBlocking {

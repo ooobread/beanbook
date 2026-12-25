@@ -1,19 +1,14 @@
 package io.github.pintofi.beanbook.app.ui
 
-import io.github.pintofi.beanbook.app.R
-
-import androidx.compose.ui.res.stringResource
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,11 +16,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.github.pintofi.beanbook.app.R
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.core.domain.EntryFilter
+import io.github.pintofi.beanbook.core.domain.LedgerSnapshot
 import io.github.pintofi.beanbook.core.domain.ViewAnswer
 import io.github.pintofi.beanbook.core.domain.ViewRequest
 
@@ -40,8 +38,18 @@ class LedgerFilterState {
     var filter by mutableStateOf(EntryFilter())
         private set
 
+    /** The Journal's one chip: errors, pending or other flags. */
+    internal var chip by mutableStateOf<JournalFilter?>(null)
+
+    /** The open ledger before any filter, for counting what a filter would keep; null on a screen on its own. */
+    var whole by mutableStateOf<LedgerSnapshot?>(null)
+
     fun setQuery(query: String) {
         filter = filter.copy(query = query)
+    }
+
+    fun setPayee(payee: String) {
+        filter = filter.copy(payee = payee)
     }
 
     fun setAccount(account: String) {
@@ -155,6 +163,10 @@ fun LedgerFilterBar(modifier: Modifier = Modifier, inset: androidx.compose.ui.un
                     stringResource(R.string.filter_chip_account_remove_cd, account),
                 ) { state.setAccount("") }
             }
+            if (filter.payee.isNotBlank()) {
+                val payee = filter.payee.trim()
+                FilterChipWithCross("Payee: $payee", "Remove the payee $payee") { state.setPayee("") }
+            }
             if (view.time.isNotBlank()) {
                 val time = view.time.trim()
                 FilterChipWithCross(
@@ -186,9 +198,10 @@ fun LedgerFilterBar(modifier: Modifier = Modifier, inset: androidx.compose.ui.un
                 }
             }
             val clearAllCd = stringResource(R.string.filter_remove_all_cd)
-            OutlinedButton(
+            TonalButton(
                 onClick = state::clear,
                 modifier = Modifier.semantics { contentDescription = clearAllCd },
+                shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.clear_all)) }
         }
         // Why nothing is shown, in Fava's own words when it refused the filter. Never left to look like

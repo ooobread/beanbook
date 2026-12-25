@@ -1,6 +1,7 @@
 package io.github.pintofi.beanbook.app
 
 import androidx.lifecycle.lifecycleScope
+import io.github.pintofi.beanbook.app.diagnostics.orLog
 import io.github.pintofi.beanbook.app.onboarding.Creation
 import io.github.pintofi.beanbook.app.onboarding.LedgerFacts
 import io.github.pintofi.beanbook.app.onboarding.NewLedgerSetup
@@ -19,7 +20,11 @@ private fun MainActivity.createLedger(app: BeancountApplication, draft: SetupDra
     val setup = app.newLedgerSetup
     lifecycleScope.launch {
         setup.creating(Creation.Working(getString(R.string.setup_working_writing)))
-        val blueprint = draft.toBlueprint(LocalDate.now(), NewLedgerSetup.commodityNames(draft.currencies))
+        val blueprint = draft.toBlueprint(
+            LocalDate.now(),
+            NewLedgerSetup.commodityNames(draft.currencies),
+            NewLedgerSetup.commoditySymbols(draft.currencies),
+        )
         app.projectsState.createFromBlueprint(blueprint)
             .onSuccess { id ->
                 draft.mirrorFolder?.let { folder ->
@@ -61,7 +66,7 @@ internal fun MainActivity.setupActions(app: BeancountApplication): SetupActions 
         },
         onFinish = { id, addEntry ->
             setup.reset()
-            runCatching { app.tourRecord.markDue() }
+            orLog("mark the tour due") { app.tourRecord.markDue() }
             openProject(app, id)
             if (addEntry) route(OpenPage.ADD)
         },

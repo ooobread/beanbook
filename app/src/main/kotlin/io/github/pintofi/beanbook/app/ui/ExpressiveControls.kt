@@ -1,5 +1,10 @@
 package io.github.pintofi.beanbook.app.ui
 
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.material3.pulltorefresh.PullToRefreshState
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -15,12 +20,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +52,6 @@ import androidx.compose.ui.unit.dp
 import io.github.pintofi.beanbook.app.ui.theme.BeanbookShape
 import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme
 import io.github.pintofi.beanbook.app.ui.theme.LocalMotionEnabled
-import io.github.pintofi.beanbook.app.ui.theme.Measure
 
 // The Material 3 Expressive components this app composes with, in its own proportions.
 // Each one honours LocalMotionEnabled: the theme hands
@@ -62,8 +64,7 @@ import io.github.pintofi.beanbook.app.ui.theme.Measure
  * Replaces the segmented rows (valuation basis, spending period, page style, entry kind).
  * Each segment is a [ToggleButton] whose shape morphs when it is pressed and when it is
  * chosen -- seams tighten under a finger, the chosen segment takes the control radius on every
- * corner ([BeanbookShape.Connected]) -- and the chosen one also carries a check, so the
- * choice is said in shape and mark as well as in colour, as the segmented row's check did.
+ * corner ([BeanbookShape.Connected]), so the choice is said in shape as well as in colour.
  *
  * Read as a set of radio buttons: the row is a selectable group and every segment is a radio
  * button that says whether it is selected. [describe] supplies the spoken description where a
@@ -80,8 +81,6 @@ fun <T> ConnectedChoiceRow(
     colors: ToggleButtonColors = connectedChoiceColours(),
     border: BorderStroke? = null,
     maxLines: Int = Int.MAX_VALUE,
-    /** False for a short row, where the tick would take the room the label needs; the colour still says which. */
-    showCheck: Boolean = true,
 ) {
     BoxWithConstraints(modifier = modifier) {
         // A label may wrap between words, but never inside one: "Mar / ket / val / ue" is not a
@@ -95,7 +94,7 @@ fun <T> ConnectedChoiceRow(
             ) {
                 options.forEach { option ->
                     ChoiceButton(
-                        option, option == selected, onSelect, label, describe, colors, border, maxLines, showCheck,
+                        option, option == selected, onSelect, label, describe, colors, border, maxLines,
                         shapes = connectedShapes(0, 1),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -113,7 +112,7 @@ fun <T> ConnectedChoiceRow(
             ) {
                 options.forEachIndexed { index, option ->
                     ChoiceButton(
-                        option, option == selected, onSelect, label, describe, colors, border, maxLines, showCheck,
+                        option, option == selected, onSelect, label, describe, colors, border, maxLines,
                         shapes = connectedShapes(index, options.size),
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
@@ -131,7 +130,7 @@ private fun wordsFit(labels: List<String>, width: Dp): Boolean {
     val density = LocalDensity.current
     return remember(labels, width, style, density) {
         val gaps = ButtonGroupDefaults.ConnectedSpaceBetween * (labels.size - 1)
-        val room = (width - gaps) / labels.size - ConnectedChoicePadding.horizontal() - CHECK_ROOM
+        val room = (width - gaps) / labels.size - ConnectedChoicePadding.horizontal()
         val share = with(density) { room.toPx() }
         labels.flatMap { it.split(' ') }.all { measurer.measure(it, style).size.width <= share }
     }
@@ -147,15 +146,18 @@ private fun <T> ChoiceButton(
     colors: ToggleButtonColors,
     border: BorderStroke?,
     maxLines: Int,
-    showCheck: Boolean,
     shapes: ToggleButtonShapes,
     modifier: Modifier,
 ) {
+    val haptics = rememberOutcomeHaptics()
     ToggleButton(
         checked = chosen,
         // A chosen segment stays chosen when tapped again: one option is always on,
         // as it was in the segmented row this replaces.
-        onCheckedChange = { onSelect(option) },
+        onCheckedChange = {
+            if (!chosen) haptics.choose()
+            onSelect(option)
+        },
         modifier = modifier.semantics {
             role = Role.RadioButton
             this.selected = chosen
@@ -168,11 +170,6 @@ private fun <T> ChoiceButton(
         elevation = null,
         border = border,
         contentPadding = ConnectedChoicePadding,
-        icon = if (chosen && showCheck) {
-            { Icon(Icons.Filled.Check, contentDescription = null) }
-        } else {
-            null
-        },
     ) {
         Text(
             label(option),
@@ -183,9 +180,6 @@ private fun <T> ChoiceButton(
     }
 }
 
-/** What the tick on a chosen segment takes from the label: its icon and the space beside it. */
-private val CHECK_ROOM = 26.dp
-
 private fun androidx.compose.foundation.layout.PaddingValues.horizontal(): Dp =
     calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr) +
         calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
@@ -195,21 +189,22 @@ private fun androidx.compose.foundation.layout.PaddingValues.horizontal(): Dp =
  * and the label is what needs the room. The same 12dp a segmented button gave its label.
  */
 private val ConnectedChoicePadding = androidx.compose.foundation.layout.PaddingValues(
-    horizontal = 12.dp,
+    horizontal = 8.dp,
     vertical = 8.dp,
 )
 
 /**
- * The connected row's colours: paper raised a step for an unchosen segment, the sage container
- * for the chosen one -- the pair the segmented rows used, so the change is in shape and motion,
- * not in what the colours mean. The teal stays a rule rather than a filled block.
+ * The connected row's colours: paper raised a step for an unchosen segment, the full accent for the chosen
+ * one. The sage container it used before was 1.01:1 against the accent card and 1.11:1 against its
+ * neighbours, so the choice could not be seen.
  */
 @Composable
 fun connectedChoiceColours(): ToggleButtonColors = ToggleButtonDefaults.colors(
-    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    // Not a surface container: a card in the dark themes is one of those, and the segment vanished into it.
+    containerColor = MaterialTheme.colorScheme.surfaceVariant,
     contentColor = MaterialTheme.colorScheme.onSurface,
-    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-    checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    checkedContainerColor = MaterialTheme.colorScheme.primary,
+    checkedContentColor = MaterialTheme.colorScheme.onPrimary,
 )
 
 /** Leading, middle or trailing, by position, in this app's connected shapes. */
@@ -271,31 +266,76 @@ fun LedgerLoadingIndicator(
     }
 }
 
+/**
+ * A whole page waiting: the loading indicator in its own accent container, over the words that say what
+ * is happening. Only for a page with nothing else on it. Still when animation is off, like
+ * [LedgerLoadingIndicator].
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun PageLoadingIndicator(modifier: Modifier = Modifier) {
+    val container = MaterialTheme.colorScheme.primaryContainer
+    val mark = MaterialTheme.colorScheme.onPrimaryContainer
+    if (LocalMotionEnabled.current) {
+        ContainedLoadingIndicator(
+            modifier = modifier.size(PAGE_INDICATOR_SIZE.dp),
+            containerColor = container,
+            indicatorColor = mark,
+        )
+    } else {
+        Box(
+            modifier = modifier.size(PAGE_INDICATOR_SIZE.dp).background(container, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { LedgerLoadingIndicator(color = mark) }
+    }
+}
+
+/**
+ * The mark under a pull to refresh: the Expressive morphing shapes, or Material's plain ring with animation
+ * off, which only turns while the pull is being worked on.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun BoxScope.LedgerRefreshIndicator(state: PullToRefreshState, refreshing: Boolean) {
+    val place = Modifier.align(Alignment.TopCenter)
+    if (LocalMotionEnabled.current) {
+        PullToRefreshDefaults.LoadingIndicator(state = state, isRefreshing = refreshing, modifier = place)
+    } else {
+        PullToRefreshDefaults.Indicator(state = state, isRefreshing = refreshing, modifier = place)
+    }
+}
+
+/** A different badge shape for each group of More, so a group is told apart at a glance. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun groupBadgeShape(group: Int): Shape {
+    val shapes = listOf(
+        MaterialShapes.Square,
+        MaterialShapes.Cookie4Sided,
+        MaterialShapes.Cookie9Sided,
+        MaterialShapes.Clover4Leaf,
+        MaterialShapes.Circle,
+    )
+    return shapes[group % shapes.size].toShape()
+}
+
+/** The soft shaped ground an empty state's drawing sits on. Decorative and still. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ShapedGround(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val shape = MaterialShapes.Cookie9Sided.toShape()
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        // Wider than the drawing, and square, so the shape keeps its proportions.
+        Box(Modifier.size(GROUND_SIZE.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, shape))
+        content()
+    }
+}
+
+private const val PAGE_INDICATOR_SIZE = 72
+private const val GROUND_SIZE = 176
+
 /** Material's loading indicator container, in dp. */
 private const val LOADING_INDICATOR_SIZE = 48
 
 /** How much of its box the still indicator fills: Material's 38dp active shape in 48dp. */
 private const val STILL_INDICATOR_FRACTION = 38f / 48f
-
-/**
- * A long piece of work with no count to fill to, outside the ledger -- a script running.
- *
- * The Expressive wavy bar, because a script is not the ledger and a wave says "moving" more
- * plainly than a sliding block. Deliberately not used for reading the ledger or mirroring,
- * where the bar is the app's rule filling and stays flat. With
- * animation off it is the flat track, announced as indeterminate progress.
- */
-@Composable
-fun WorkingBar(modifier: Modifier = Modifier) {
-    if (LocalMotionEnabled.current) {
-        LinearWavyProgressIndicator(modifier = modifier.fillMaxWidth())
-    } else {
-        Box(
-            modifier
-                .fillMaxWidth()
-                .height(Measure.rule)
-                .progressSemantics()
-                .background(MaterialTheme.colorScheme.outlineVariant),
-        )
-    }
-}

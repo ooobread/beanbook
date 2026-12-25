@@ -12,8 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -224,7 +222,7 @@ fun GitHubImportHost(onImported: (String) -> Unit) {
         },
         dismissButton = {
             if (state !is GitHubImportState.Inspecting && state !is GitHubImportState.Importing) {
-                OutlinedButton(
+                TonalButton(
                     onClick = {
                         tokenInput = ""
                         importer.closeImportDialog()

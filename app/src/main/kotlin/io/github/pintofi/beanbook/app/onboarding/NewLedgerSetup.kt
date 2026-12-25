@@ -2,8 +2,10 @@ package io.github.pintofi.beanbook.app.onboarding
 
 import android.content.Context
 import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.diagnostics.orLog
 import io.github.pintofi.beanbook.core.data.Json
 import io.github.pintofi.beanbook.core.domain.LedgerBlueprint
+import io.github.pintofi.beanbook.core.domain.bestEffort
 import java.io.File
 import java.util.Currency
 import java.util.Locale
@@ -76,7 +78,7 @@ class NewLedgerSetup(private val file: File) {
     /** The ledger exists: the saved answers (opening balances among them) are deleted, the page stays. */
     fun finished(projectId: String, summary: String, imported: Boolean = false) {
         _creation.value = Creation.Done(projectId, summary, imported, factsPending = true)
-        runCatching { file.delete() }
+        bestEffort { file.delete() }
     }
 
     /** The background read finished (or failed: [facts] null). Ignored if the page has moved on. */
@@ -91,11 +93,11 @@ class NewLedgerSetup(private val file: File) {
     fun reset() {
         _creation.value = Creation.Idle
         _draft.value = fresh()
-        runCatching { file.delete() }
+        bestEffort { file.delete() }
     }
 
     private fun persist() {
-        runCatching {
+        orLog("keep the setup answers") {
             file.parentFile?.mkdirs()
             val tmp = File(file.parentFile, file.name + ".tmp")
             tmp.writeText(_draft.value.toJson().write())
@@ -107,7 +109,7 @@ class NewLedgerSetup(private val file: File) {
     }
 
     companion object {
-        fun fresh() = SetupDraft(mainCurrency = SetupDraft.deviceCurrency())
+        fun fresh() = SetupDraft(mainCurrency = SetupDraft.deviceCurrency(), locale = SetupDraft.deviceLocale())
 
         /** `Euro` for `EUR`, in the device's language; nothing for a code that is not a currency. */
         fun commodityNames(codes: Collection<String>, locale: Locale = Locale.getDefault()): Map<String, String> =
@@ -117,10 +119,19 @@ class NewLedgerSetup(private val file: File) {
                     ?.let { code to it }
             }.toMap()
 
+        /** `€` for `EUR`, as the device writes it; nothing for a code that is not a currency. */
+        fun commoditySymbols(codes: Collection<String>, locale: Locale = Locale.getDefault()): Map<String, String> =
+            codes.mapNotNull { code ->
+                runCatching { Currency.getInstance(code).getSymbol(locale) }.getOrNull()
+                    ?.takeIf { it.isNotBlank() && it != code }
+                    ?.let { code to it }
+            }.toMap()
+
         /** The sentence the Finish page shows under the stamp. */
         fun summary(blueprint: LedgerBlueprint): String = buildString {
-            val accounts = blueprint.plannedAccounts().size
-            append("main.beancount and 4 more files, $accounts accounts, ${blueprint.mainCurrency}.")
+            val accounts = blueprint.plannedAccounts().count { it.name != LedgerBlueprint.ROUNDING }
+            append("main.beancount and ${blueprint.render().size - 1} more files, $accounts accounts, ")
+            append("${blueprint.mainCurrency}.")
             val others = blueprint.commodityCodes().filter { it != blueprint.mainCurrency }
             if (others.isNotEmpty()) append(" Also declares ${others.joinToString(", ")}.")
             if (blueprint.openingBalances.isNotEmpty()) {

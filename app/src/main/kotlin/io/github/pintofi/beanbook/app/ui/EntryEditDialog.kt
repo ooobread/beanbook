@@ -1,29 +1,36 @@
 package io.github.pintofi.beanbook.app.ui
 
-import io.github.pintofi.beanbook.app.R
-
-import androidx.compose.ui.res.stringResource
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.clearFocusOnBlankTap
+import io.github.pintofi.beanbook.app.ui.theme.Measure
 
 /**
  * Edits one entry's own source text.
@@ -45,22 +52,34 @@ fun EntryEditDialog(
 ) {
     var text by remember(original) { mutableStateOf(original) }
 
-    AlertDialog(
+    // The whole screen: an entry's own lines are too wide and too long for a small box.
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.edit_this_entry)) },
-        text = {
-            val textCd = stringResource(R.string.entry_edit_text_cd)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        val textCd = stringResource(R.string.entry_edit_text_cd)
+        Surface(modifier = Modifier.fillMaxSize().clearFocusOnBlankTap()) {
+            Column(
+                modifier = Modifier.safeDrawingPadding().padding(Measure.gutter),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    stringResource(R.string.edit_this_entry),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() },
+                )
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
+                    label = { Text(stringResource(R.string.entry_text_label)) },
+                    placeholder = { Text(stringResource(R.string.hint_entry_text)) },
                     // Monospace, because Beancount's columns are how people read a posting,
                     // and a proportional font makes an aligned ledger look broken.
                     textStyle = TextStyle(fontFamily = FontFamily.Monospace),
                     visualTransformation = beancountHighlighting(),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 160.dp)
+                        .weight(1f)
                         .semantics {
                             contentDescription = textCd
                         },
@@ -69,13 +88,18 @@ fun EntryEditDialog(
                     stringResource(R.string.entry_edit_text_note),
                     style = MaterialTheme.typography.bodySmall,
                 )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Measure.snug, Alignment.End),
+                ) {
+                    TonalButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    Button(onClick = { onSave(text) }, enabled = text.isNotBlank(), shapes = ButtonDefaults.shapes()) {
+                        Text(stringResource(R.string.save))
+                    }
+                }
             }
-        },
-        confirmButton = {
-            androidx.compose.material3.Button(onClick = { onSave(text) }, enabled = text.isNotBlank()) { Text(
-                stringResource(R.string.save),
-            ) }
-        },
-        dismissButton = { OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
+        }
+    }
 }

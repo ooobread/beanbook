@@ -28,7 +28,7 @@ object WhatsNew {
     // What a reference in the middle of a sentence leaves behind once it is removed: "()" or "(, )".
     private val EMPTY_BRACKETS = Regex("""\s*\([\s,]*\)""")
     private val LINK = Regex("""\[([^\]]+)]\([^)]*\)""")
-    private val VERSION = Regex("""\d+\.\d+\.\d+""")
+    private val VERSION = Regex("""\d+\.\d+\.\d+(?:\.\d+)?""")
 
     /** Whether [text] is a version number of the form `major.minor.patch`. */
     fun isVersion(text: String) = VERSION.matches(text)
@@ -46,11 +46,14 @@ object WhatsNew {
 
     /**
      * The version of the feature page to show after What's new, or null. [page] is the version the app ships a
-     * page for; it shows once, when the installed [current] has reached it and [lastSeen] has not. Only called
-     * when What's new itself is due, so a fresh install never gets here.
+     * page for. It shows once: the first time the installed [current] is in the page's minor line (1.1.2 is in the
+     * line of a 1.1.0 page) and [lastSeen] is older than the page, so skipping 1.1.0 still shows it and a page can
+     * never show in a later minor. Only called when What's new itself is due, so a fresh install never gets here.
      */
     fun featuresDue(page: String?, lastSeen: String?, current: String): String? =
-        page?.takeIf { compare(it, current) <= 0 && (lastSeen == null || compare(it, lastSeen) > 0) }
+        page?.takeIf { line(it) == line(current) && (lastSeen == null || compare(it, lastSeen) > 0) }
+
+    private fun line(version: String) = version.split('.').take(2).joinToString(".")
 
     /** One entry without its trailing references and without link targets. */
     fun clean(entry: String): String =

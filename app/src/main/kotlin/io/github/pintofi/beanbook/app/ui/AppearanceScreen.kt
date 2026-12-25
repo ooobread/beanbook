@@ -3,8 +3,8 @@ package io.github.pintofi.beanbook.app.ui
 import io.github.pintofi.beanbook.app.R
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.res.stringResource
-
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -16,29 +16,29 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.pintofi.beanbook.app.ui.theme.AccentPalette
-import io.github.pintofi.beanbook.app.ui.theme.ProjectColour
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.MotionPhotosOff
 import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.ViewList
-import io.github.pintofi.beanbook.app.ui.theme.ChangeMarks
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -47,16 +47,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.ui.theme.AccentPalette
 import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme
+import io.github.pintofi.beanbook.app.ui.theme.ChangeMarks
 import io.github.pintofi.beanbook.app.ui.theme.DarkColours
 import io.github.pintofi.beanbook.app.ui.theme.LightColours
 import io.github.pintofi.beanbook.app.ui.theme.Measure
+import io.github.pintofi.beanbook.app.ui.theme.MotionRole
+import io.github.pintofi.beanbook.app.ui.theme.ProjectColour
 import io.github.pintofi.beanbook.app.ui.theme.ThemeChoice
+import io.github.pintofi.beanbook.app.ui.theme.motionSpec
 import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
 
 /**
@@ -82,6 +91,35 @@ fun AppearanceScreen(
 ) {
     Column(modifier = modifier.verticalScroll(rememberScrollState())) {
     FolioPage(modifier = Modifier.readableMeasureCentred()) {
+        // A preview, because a colour choice you cannot see the effect of is a colour choice
+        // people make once and never revisit.
+        FolioHeading(stringResource(R.string.appearance_preview_heading))
+        FolioGroup {
+            item {
+                FolioBody {
+                    // Both sides of one entry in ink: the minus sign says which way the money
+                    // went. Colour is kept for a difference -- this month
+                    // against the last -- which is the one place the app paints a figure.
+                    AmountRow("Expenses:Food:Groceries", "262.00", Color.Unspecified)
+                    AmountRow("Assets:Bank:Checking", "-262.00", Color.Unspecified)
+                    LedgerHairline()
+                    AmountRow(
+                        stringResource(R.string.appearance_preview_more),
+                        "+40.00",
+                        BeancountTheme.ledger.positive,
+                    )
+                    AmountRow(
+                        stringResource(R.string.appearance_preview_less),
+                        "-15.00",
+                        BeancountTheme.ledger.negative,
+                    )
+                }
+            }
+        }
+        FolioNote(
+            stringResource(R.string.appearance_figures_note),
+        )
+
         FolioHeading(stringResource(R.string.appearance_theme_heading))
         Row(
             modifier = Modifier
@@ -151,34 +189,6 @@ fun AppearanceScreen(
             }
         }
 
-        // A preview, because a colour choice you cannot see the effect of is a colour choice
-        // people make once and never revisit.
-        FolioHeading(stringResource(R.string.appearance_preview_heading))
-        FolioGroup {
-            item {
-                FolioBody {
-                    // Both sides of one entry in ink: the minus sign says which way the money
-                    // went. Colour is kept for a difference -- this month
-                    // against the last -- which is the one place the app paints a figure.
-                    AmountRow("Expenses:Food:Groceries", "262.00", Color.Unspecified)
-                    AmountRow("Assets:Bank:Checking", "-262.00", Color.Unspecified)
-                    LedgerHairline()
-                    AmountRow(
-                        stringResource(R.string.appearance_preview_more),
-                        "+40.00",
-                        BeancountTheme.ledger.positive,
-                    )
-                    AmountRow(
-                        stringResource(R.string.appearance_preview_less),
-                        "-15.00",
-                        BeancountTheme.ledger.negative,
-                    )
-                }
-            }
-        }
-        FolioNote(
-            stringResource(R.string.appearance_figures_note),
-        )
     }
     }
 }
@@ -255,7 +265,7 @@ private fun ReadingSection() {
                 detail = stringResource(R.string.compact_rows_detail),
                 checked = comfort.compactRows,
                 onCheckedChange = { change(comfort.copy(compactRows = it)) },
-                icon = Icons.Outlined.ViewList,
+                icon = Icons.AutoMirrored.Outlined.ViewList,
                 describe = stringResource(R.string.compact_rows),
             )
         }
@@ -279,7 +289,7 @@ private fun ReadingSection() {
                     ChangeMarks.entries.forEach { marks ->
                         val markLabel = stringResource(marks.labelRes())
                         val markCd = stringResource(R.string.appearance_change_marks_cd, markLabel)
-                        androidx.compose.material3.FilterChip(
+                        FilterChip(
                             selected = comfort.changeMarks == marks,
                             onClick = { change(comfort.copy(changeMarks = marks)) },
                             label = { Text(markLabel) },
@@ -298,6 +308,7 @@ private fun ReadingSection() {
 }
 
 /** A row of accent swatches. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AccentChoices(selected: AccentPalette?, onSelect: (AccentPalette) -> Unit) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -320,20 +331,20 @@ private fun AccentChoices(selected: AccentPalette?, onSelect: (AccentPalette) ->
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Surface(
-                    shape = androidx.compose.foundation.shape.CircleShape,
+                    shape = if (picked) MaterialShapes.Cookie9Sided.toShape() else CircleShape,
                     color = palette.swatch(dark),
                     border = BorderStroke(
                         if (picked) 3.dp else 1.dp,
                         if (picked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
                     ),
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     if (picked) {
                         Icon(
                             Icons.Filled.CheckCircle,
                             contentDescription = null,
                             tint = if (dark) Color.Black else Color.White,
-                            modifier = Modifier.padding(4.dp),
+                            modifier = Modifier.padding(12.dp),
                         )
                     }
                 }
@@ -357,6 +368,12 @@ private fun ThemeSwatch(
     val light = LightColours
     val dark = DarkColours
     val themeCd = stringResource(R.string.appearance_theme_cd, stringResource(option.fullLabelRes()))
+    // The chosen tile changes shape as well as border: rounder, with its mark below.
+    val corner by animateDpAsState(
+        if (selected) 24.dp else 8.dp,
+        motionSpec { MotionRole.press() },
+        label = "theme tile",
+    )
     Column(
         modifier = modifier
             .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
@@ -366,7 +383,7 @@ private fun ThemeSwatch(
         verticalArrangement = Arrangement.spacedBy(Measure.tight),
     ) {
         Surface(
-            shape = io.github.pintofi.beanbook.app.ui.theme.BeanbookShape.notice,
+            shape = RoundedCornerShape(corner.coerceAtLeast(0.dp)),
             border = BorderStroke(
                 width = if (selected) 3.dp else 1.dp,
                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,

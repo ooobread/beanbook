@@ -12,6 +12,9 @@ import io.github.pintofi.beanbook.app.ui.MirrorBadge
 import io.github.pintofi.beanbook.core.data.BackupArchive
 import io.github.pintofi.beanbook.core.data.DraftStore
 import io.github.pintofi.beanbook.core.data.ErrorPolicy
+import io.github.pintofi.beanbook.core.data.FileName
+import io.github.pintofi.beanbook.core.data.FileSort
+import io.github.pintofi.beanbook.core.data.FileTrash
 import io.github.pintofi.beanbook.core.data.FolderEntry
 import io.github.pintofi.beanbook.core.data.FolderListing
 import io.github.pintofi.beanbook.core.data.LineEndings
@@ -53,6 +56,15 @@ class EditorController(
     /** Told when a save committed, so an Undo can be offered for it. */
     private val context: Context? = null,
     private val onCommitted: (projectId: String, result: WriteResult.Committed) -> Unit = { _, _ -> },
+    /** Told when a Files action committed (a delete, a new file), with the words for its Undo offer. */
+    private val onFileAction: (projectId: String, result: WriteResult.Committed, what: String) -> Unit =
+        { _, _, _ -> },
+    /** Told when a move committed as two writes, with the one Undo that puts both back. */
+    private val onMoved: (projectId: String, what: String, undo: suspend () -> Boolean) -> Unit = { _, _, _ -> },
+    /** Told when a Files action changed which files the ledger reads, so the ledger is loaded again. */
+    private val onLedgerChanged: (projectId: String) -> Unit = {},
+    /** Where the order of the Files list is kept; null keeps it for this run only. */
+    private val sortStore: FileSort.Store? = null,
     /** The syntax errors of unsaved text, or null when the engine could not say. */
     private val check: suspend (text: String, relativePath: String, mainFile: String) -> List<LedgerError>? =
         { _, _, _ -> null },
@@ -94,6 +106,39 @@ class EditorController(
     val folder: StateFlow<FolderView?> = _folder.asStateFlow()
 
     private var folderJob: Job? = null
+    private var reshow: () -> Unit = {}
+
+    /** The open file's text as it is on disk: text the same as this is nothing to keep a draft of. */
+    private var savedText: String? = null
+
+    /** The ledger the open file belongs to. */
+    var openedIn: String? = null
+        private set
+
+    private val mover = FolderMove(writer)
+
+    private val _sort = MutableStateFlow(sortStore?.read() ?: FileSort())
+
+    /** How Files orders its rows. */
+    val sort: StateFlow<FileSort> = _sort.asStateFlow()
+
+    fun setSort(sort: FileSort) {
+        _sort.value = sort
+        sortStore?.write(sort)
+        reshow()
+    }
+
+    /** Reads the folder being shown again, for a change made outside Files (a mirror pass). */
+    fun refresh() = reshow()
+
+    /** The files the ledger reads changed (an include added or removed): the rows say which ones. */
+    fun ledgerFilesChanged(files: Set<String>) {
+        if (files == lastLedgerFiles) return
+        lastLedgerFiles = files
+        reshow()
+    }
+    private var lastLedgerFiles: Set<String> = emptySet()
+    private val trash = FileTrash(workspace)
 
     /**
      * Reads one folder of the ledger's folder for the Files page. [ledgerFiles] are the absolute paths Beancount
@@ -107,6 +152,8 @@ class EditorController(
         conflicts: Set<String> = emptySet(),
         mirrored: () -> Map<String, String>?,
     ) {
+        reshow = { showFolder(projectId, path, lastLedgerFiles, conflicts, mirrored) }
+        lastLedgerFiles = ledgerFiles
         folderJob?.cancel()
         folderJob = scope.launch {
             _folder.value = withContext(Dispatchers.IO) {
@@ -117,7 +164,7 @@ class EditorController(
                 val sent = mirrored()
                 FolderView(
                     path,
-                    entries.map { entry ->
+                    _sort.value.apply(entries).map { entry ->
                         val absolute = File(projectDir, entry.relativePath)
                         val canonical = runCatching { absolute.canonicalPath }.getOrDefault(absolute.absolutePath)
                         FolderRow(
@@ -153,7 +200,7 @@ class EditorController(
      * Every file must be UTF-8 text so that saving cannot change it; a file Beancount does not read must
      * also be of a sensible size.
      */
-    fun open(projectId: String, entry: FolderEntry, ledgerFiles: Set<String>) {
+    fun open(projectId: String, entry: FolderEntry, ledgerFiles: Set<String>, line: Int? = null) {
         scope.launch {
             val absolute = File(workspace.projectDir(projectId), entry.relativePath)
             val file = EditableFile(
@@ -175,22 +222,39 @@ class EditorController(
                 }
             }
             if (reason != null) {
+                openedIn = projectId
                 _message.value = null
                 _state.value = EditorState.Details(entry, reason)
                 return@launch
             }
-            open(projectId, file)
+            open(projectId, file, line)
         }
     }
 
-    private fun open(projectId: String, file: EditableFile) {
+    /** Opens the file at [relativePath] with the caret on [line], for a search result. */
+    fun openAt(projectId: String, relativePath: String, line: Int, ledgerFiles: Set<String>) {
+        val file = File(workspace.projectDir(projectId), relativePath)
+        val entry = FolderEntry(file.name, relativePath, false, file.length(), file.lastModified())
+        open(projectId, entry, ledgerFiles, line)
+    }
+
+    private fun open(projectId: String, file: EditableFile, line: Int? = null) {
         scope.launch {
             val onDisk = withContext(Dispatchers.IO) { File(file.absolutePath) }
             val currentSha = withContext(Dispatchers.IO) { WriteJournal.sha256(onDisk) }
             val diskText = withContext(Dispatchers.IO) { onDisk.readText() }
-            val draft = withContext(Dispatchers.IO) { drafts.load(projectId, file.relativePath) }
+            val draft = withContext(Dispatchers.IO) {
+                drafts.load(projectId, file.relativePath)?.takeUnless { kept ->
+                    // Earlier versions kept a draft of a file merely opened. Text that is what the draft
+                    // started from was never typed, so it goes rather than warn about a change.
+                    (sha256(kept.text) == kept.baseSha)
+                        .also { if (it) drafts.clear(projectId, file.relativePath) }
+                }
+            }
 
             _message.value = null
+            savedText = diskText
+            openedIn = projectId
             _state.value = EditorState.Editing(
                 file = file,
                 text = draft?.text ?: diskText,
@@ -199,9 +263,288 @@ class EditorController(
                 // A draft taken against an older version of the file: restoring it blindly
                 // would revert whatever changed in between, so the UI says so.
                 draftIsStale = draft?.isStaleAgainst(currentSha) == true,
+                startLine = line,
             )
             _checks.value = EditorChecks()
             scheduleCheck(projectId, file, draft?.text ?: diskText, 0L, atOpen = true)
+        }
+    }
+
+    private val _problem = MutableStateFlow<FileProblemNotice?>(null)
+
+    /** Why the last Files action was refused or failed, until the screen has said it. */
+    val problem: StateFlow<FileProblemNotice?> = _problem.asStateFlow()
+
+    fun clearProblem() {
+        _problem.value = null
+    }
+
+    private val _trashed = MutableStateFlow<List<FileTrash.Item>>(emptyList())
+
+    /** What Files has deleted in the last 30 days, newest first. */
+    val trashed: StateFlow<List<FileTrash.Item>> = _trashed.asStateFlow()
+
+    fun showTrash(projectId: String) {
+        scope.launch { _trashed.value = withContext(Dispatchers.IO) { trash.items(projectId) } }
+    }
+
+    private fun problem(kind: FileProblem, detail: String = "") {
+        _problem.value = FileProblemNotice(kind, detail)
+    }
+
+    private fun nameProblem(bad: FileName.Problem) = problem(
+        when (bad) {
+            FileName.Problem.EMPTY -> FileProblem.NAME_EMPTY
+            FileName.Problem.BAD_CHARACTER -> FileProblem.NAME_CHARS
+            FileName.Problem.DOTS -> FileProblem.NAME_DOTS
+            FileName.Problem.TOO_LONG -> FileProblem.NAME_LONG
+            FileName.Problem.RESERVED -> FileProblem.NAME_RESERVED
+            FileName.Problem.EXISTS -> FileProblem.NAME_EXISTS
+        },
+    )
+
+    private fun failed(result: WriteResult) = problem(
+        FileProblem.FAILED,
+        when (result) {
+            is WriteResult.Refused -> result.reason
+            is WriteResult.RolledBack -> result.reason
+            is WriteResult.Committed -> ""
+        },
+    )
+
+    /** Makes an empty file called [name] in [folder] and opens it. */
+    fun createFile(projectId: String, folder: String, name: String) {
+        scope.launch {
+            val projectDir = workspace.projectDir(projectId)
+            val clean = name.trim()
+            val siblings = withContext(Dispatchers.IO) { FolderListing.list(projectDir, folder) }
+                ?.map { it.name } ?: return@launch problem(FileProblem.GONE)
+            FileName.check(clean, siblings)?.let { return@launch nameProblem(it) }
+            val result = writer.replace(
+                projectId = projectId,
+                file = File(projectDir, if (folder.isEmpty()) clean else "$folder/$clean"),
+                expectedSha = "",
+                newContent = "",
+                operation = "files-create",
+                policy = ErrorPolicy.KEEP_AND_REPORT,
+            )
+            if (result !is WriteResult.Committed) return@launch failed(result)
+            onFileAction(projectId, result, "created $clean")
+            val entry = withContext(Dispatchers.IO) { FolderListing.list(projectDir, folder) }
+                ?.firstOrNull { it.name == clean }
+            reshow()
+            if (entry != null) open(projectId, entry, lastLedgerFiles)
+        }
+    }
+
+    /**
+     * Adds an `include` line for a file the ledger does not read to the end of the main file. The write is
+     * refused and rolled back if the file brings errors the ledger did not have, and Undo takes the line out.
+     */
+    fun includeInMain(projectId: String, row: FolderRow) {
+        if (row.isMain || row.readByLedger) return
+        scope.launch {
+            val main = workspace.mainFile(projectId)
+            val target = File(workspace.projectDir(projectId), row.entry.relativePath)
+            val include = target.relativeTo(main.parentFile ?: target.parentFile).path.replace(File.separatorChar, '/')
+            val text = withContext(Dispatchers.IO) { main.readText() }
+            if (Regex("""(?m)^\s*include\s+"${Regex.escape(include)}"""").containsMatchIn(text)) {
+                onLedgerChanged(projectId)
+                return@launch problem(FileProblem.ALREADY_INCLUDED)
+            }
+            val result = writer.append(projectId, main, "include \"$include\"\n", operation = "files-include")
+            if (result !is WriteResult.Committed) return@launch failed(result)
+            onFileAction(projectId, result, "included ${row.entry.name}")
+            onLedgerChanged(projectId)
+        }
+    }
+
+    /** Makes an empty folder called [name] in [folder]. Nothing is journalled: there is nothing in it to lose. */
+    fun createFolder(projectId: String, folder: String, name: String) {
+        scope.launch {
+            val projectDir = workspace.projectDir(projectId)
+            val clean = name.trim()
+            val siblings = withContext(Dispatchers.IO) { FolderListing.list(projectDir, folder) }
+                ?.map { it.name } ?: return@launch problem(FileProblem.GONE)
+            FileName.check(clean, siblings)?.let { return@launch nameProblem(it) }
+            val made = withContext(Dispatchers.IO) {
+                File(projectDir, if (folder.isEmpty()) clean else "$folder/$clean").mkdir()
+            }
+            if (!made) problem(FileProblem.FAILED)
+            reshow()
+        }
+    }
+
+    /**
+     * Deletes the file in [row], after keeping a copy in the 30-day trash. The delete itself goes through
+     * the writer, so Undo works and the ledger is checked; a file the ledger reads is refused rather than
+     * rolled back, because that is the clearer thing to say.
+     */
+    fun deleteFile(projectId: String, row: FolderRow) {
+        val entry = row.entry
+        if (row.isMain) return problem(FileProblem.IS_MAIN)
+        if (row.readByLedger) return problem(FileProblem.LEDGER_FILE)
+        if ((_state.value as? EditorState.Editing)?.file?.relativePath == entry.relativePath) {
+            return problem(FileProblem.FILE_OPEN)
+        }
+        scope.launch {
+            val file = File(workspace.projectDir(projectId), entry.relativePath)
+            val bytes = withContext(Dispatchers.IO) { file.takeIf { it.isFile }?.readBytes() }
+                ?: return@launch problem(FileProblem.GONE)
+            val kept = withContext(Dispatchers.IO) { trash.keep(projectId, entry.relativePath, bytes) }
+            val result = writer.delete(projectId, file, WriteJournal.sha256(bytes), operation = "files-delete")
+            if (result is WriteResult.Committed) {
+                onFileAction(projectId, result, "deleted ${entry.name}")
+                withContext(Dispatchers.IO) { drafts.clear(projectId, entry.relativePath) }
+            } else {
+                withContext(Dispatchers.IO) { trash.forget(kept) }
+                failed(result)
+            }
+            reshow()
+        }
+    }
+
+    /**
+     * Copies the file in [row] to [toFolder] as [newName], or moves it there when [copy] is false (a rename is a
+     * move within one folder). A move is the copy and then the delete, each a journalled write; if the delete is
+     * refused the copy is taken out again, so a failed move leaves nothing behind.
+     */
+    fun transfer(projectId: String, row: FolderRow, toFolder: String, newName: String, copy: Boolean) {
+        val entry = row.entry
+        if (!copy) {
+            if (row.isMain) return problem(FileProblem.IS_MAIN)
+            if (row.readByLedger) return problem(FileProblem.LEDGER_FILE)
+            if ((_state.value as? EditorState.Editing)?.file?.relativePath == entry.relativePath) {
+                return problem(FileProblem.FILE_OPEN)
+            }
+        }
+        scope.launch {
+            val projectDir = workspace.projectDir(projectId)
+            val clean = newName.trim()
+            val source = File(projectDir, entry.relativePath)
+            val bytes = withContext(Dispatchers.IO) { source.takeIf { it.isFile }?.readBytes() }
+                ?: return@launch problem(FileProblem.GONE)
+            val siblings = withContext(Dispatchers.IO) { FolderListing.list(projectDir, toFolder) }
+                ?.map { it.name } ?: return@launch problem(FileProblem.GONE)
+            FileName.check(clean, siblings)?.let { return@launch nameProblem(it) }
+            val target = File(projectDir, if (toFolder.isEmpty()) clean else "$toFolder/$clean")
+            val made = writer.replaceBytes(
+                projectId, target, "", bytes, operation = if (copy) "files-copy" else "files-move",
+            )
+            if (made !is WriteResult.Committed) return@launch failed(made)
+            if (copy) {
+                onFileAction(projectId, made, "copied ${entry.name}")
+            } else {
+                val removed = writer.delete(projectId, source, WriteJournal.sha256(bytes), operation = "files-move")
+                if (removed is WriteResult.Committed) {
+                    val sha = WriteJournal.sha256(bytes)
+                    onMoved(projectId, "moved ${entry.name}") {
+                        // Only while the file is where the move left it and nothing is at the old place.
+                        val back = writer.replaceBytes(projectId, source, "", bytes, operation = "files-move-undo")
+                        val gone = writer.delete(projectId, target, sha, operation = "files-move-undo")
+                        back is WriteResult.Committed && gone is WriteResult.Committed
+                    }
+                    withContext(Dispatchers.IO) { drafts.clear(projectId, entry.relativePath) }
+                } else {
+                    writer.delete(projectId, target, WriteJournal.sha256(bytes), operation = "files-move-undo")
+                    failed(removed)
+                }
+            }
+            reshow()
+        }
+    }
+
+    /**
+     * Renames a folder or moves it into another, with everything in it, as one Undo. A folder holding the main file,
+     * a file the ledger reads or the file being edited stays where it is, and so does one too big to hold in memory.
+     */
+    fun transferFolder(projectId: String, entry: FolderEntry, toFolder: String, newName: String) {
+        val inside = toFolder == entry.relativePath || toFolder.startsWith(entry.relativePath + "/")
+        if (inside) return problem(FileProblem.FOLDER_INTO_ITSELF)
+        val open = (_state.value as? EditorState.Editing)?.file?.relativePath.orEmpty()
+        if (open.startsWith(entry.relativePath + "/")) return problem(FileProblem.FILE_OPEN)
+        scope.launch {
+            val projectDir = workspace.projectDir(projectId)
+            val source = File(projectDir, entry.relativePath)
+            val clean = newName.trim()
+            val siblings = withContext(Dispatchers.IO) { FolderListing.list(projectDir, toFolder) }
+                ?.map { it.name } ?: return@launch problem(FileProblem.GONE)
+            FileName.check(clean, siblings)?.let { return@launch nameProblem(it) }
+            val held = withContext(Dispatchers.IO) {
+                val reads = (lastLedgerFiles + workspace.mainFile(projectId).absolutePath)
+                    .mapNotNull { runCatching { File(it).canonicalPath }.getOrNull() }
+                val here = runCatching { source.canonicalPath + File.separator }.getOrNull()
+                when {
+                    here == null || !source.isDirectory || !FolderListing.isInside(projectDir, source) ->
+                        FileProblem.GONE
+                    reads.any { it.startsWith(here) } -> FileProblem.FOLDER_HAS_LEDGER_FILE
+                    else -> null
+                }
+            }
+            if (held != null) return@launch problem(held)
+            val contents = withContext(Dispatchers.IO) { mover.read(source) }
+                ?: return@launch problem(FileProblem.FOLDER_TOO_BIG)
+            val target = File(projectDir, if (toFolder.isEmpty()) clean else "$toFolder/$clean")
+            when (val moved = mover.move(projectId, source, target, contents)) {
+                is FolderMove.Result.Moved -> {
+                    onMoved(projectId, "moved ${entry.name}", moved.undo)
+                    withContext(Dispatchers.IO) {
+                        contents.files.forEach { drafts.clear(projectId, "${entry.relativePath}/${it.relative}") }
+                    }
+                }
+                is FolderMove.Result.Refused -> failed(moved.why)
+            }
+            reshow()
+        }
+    }
+
+    /** Removes an empty folder; one with files in it is refused, because Undo could not bring them back. */
+    fun deleteFolder(projectId: String, entry: FolderEntry) {
+        scope.launch {
+            val folder = File(workspace.projectDir(projectId), entry.relativePath)
+            val removed = withContext(Dispatchers.IO) {
+                when {
+                    !FolderListing.isInside(workspace.projectDir(projectId), folder) -> FileProblem.GONE
+                    folder.listFiles().orEmpty().isNotEmpty() -> FileProblem.NOT_EMPTY
+                    !folder.delete() -> FileProblem.FAILED
+                    else -> null
+                }
+            }
+            removed?.let { problem(it) }
+            reshow()
+        }
+    }
+
+    /** Puts a trashed file back where it was, unless something is there now. */
+    fun restore(projectId: String, item: FileTrash.Item) {
+        scope.launch {
+            val target = File(workspace.projectDir(projectId), item.relativePath)
+            val bytes = withContext(Dispatchers.IO) { trash.read(item) } ?: return@launch problem(FileProblem.GONE)
+            if (target.exists()) return@launch problem(FileProblem.SOMETHING_THERE)
+            withContext(Dispatchers.IO) { target.parentFile?.mkdirs() }
+            val result = writer.replaceBytes(projectId, target, "", bytes, operation = "files-restore")
+            if (result is WriteResult.Committed) {
+                onFileAction(projectId, result, "restored ${target.name}")
+                withContext(Dispatchers.IO) { trash.forget(item) }
+            } else {
+                failed(result)
+            }
+            _trashed.value = withContext(Dispatchers.IO) { trash.items(projectId) }
+            reshow()
+        }
+    }
+
+    fun deleteForever(projectId: String, item: FileTrash.Item) {
+        scope.launch {
+            withContext(Dispatchers.IO) { trash.forget(item) }
+            _trashed.value = withContext(Dispatchers.IO) { trash.items(projectId) }
+        }
+    }
+
+    fun emptyTrash(projectId: String) {
+        scope.launch {
+            withContext(Dispatchers.IO) { trash.empty(projectId) }
+            _trashed.value = emptyList()
         }
     }
 
@@ -214,9 +557,15 @@ class EditorController(
         draftJob?.cancel()
         draftJob = scope.launch {
             delay(DRAFT_DELAY_MS)
-            withContext(Dispatchers.IO) {
-                drafts.save(projectId, editing.file.relativePath, text, editing.baseSha)
-            }
+            keepDraft(projectId, editing.file, text, editing.baseSha)
+        }
+    }
+
+    private suspend fun keepDraft(projectId: String, file: EditableFile, text: String, baseSha: String) {
+        val clean = text == savedText
+        withContext(Dispatchers.IO) {
+            if (clean) drafts.clear(projectId, file.relativePath)
+            else drafts.save(projectId, file.relativePath, text, baseSha)
         }
     }
 
@@ -230,18 +579,32 @@ class EditorController(
         }
     }
 
-    fun close(projectId: String) {
+    /** Closes whatever is open, keeping unsaved typing as its draft. */
+    fun close(projectId: String? = openedIn) {
+        if (projectId == null) return
         (_state.value as? EditorState.Editing)?.let { editing ->
+            // Read now: the next file opened replaces it before the write runs.
+            // While a save runs, what the file will hold is not yet [savedText], so nothing counts as clean.
+            val clean = editing.text == savedText && _message.value != SAVING
+            draftJob?.cancel()
             scope.launch {
                 withContext(Dispatchers.IO) {
-                    drafts.save(projectId, editing.file.relativePath, editing.text, editing.baseSha)
+                    if (clean) drafts.clear(projectId, editing.file.relativePath)
+                    else drafts.save(projectId, editing.file.relativePath, editing.text, editing.baseSha)
                 }
             }
         }
         checkJob?.cancel()
         _checks.value = EditorChecks()
         _state.value = EditorState.Idle
+        // "Saving…" also stops a second save, so it stays until that save answers.
+        if (_message.value != SAVING) _message.value = null
     }
+
+    /** Whether the open file holds typing that is not in it yet. */
+    val unsaved: Boolean
+        get() = (_state.value as? EditorState.Editing)
+            ?.let { it.text != savedText || _message.value == SAVING } == true
 
     fun save(projectId: String, onSaved: () -> Unit) {
         val editing = _state.value as? EditorState.Editing ?: return
@@ -267,24 +630,23 @@ class EditorController(
             _message.value = when (result) {
                 is WriteResult.Committed -> {
                     onCommitted(projectId, result)
-                    withContext(Dispatchers.IO) { drafts.clear(projectId, editing.file.relativePath) }
-                    val newSha = withContext(Dispatchers.IO) {
-                        WriteJournal.sha256(File(editing.file.absolutePath))
+                    val newSha = withContext(Dispatchers.IO) { WriteJournal.sha256(File(editing.file.absolutePath)) }
+                    // Read after the last wait above: what is typed, or closed, during it must not be undone.
+                    val open = (_state.value as? EditorState.Editing)?.takeIf { it.file == editing.file }
+                    if (open != null) {
+                        savedText = editing.text
+                        _state.value = open.copy(baseSha = newSha, restoredDraft = false, draftIsStale = false)
                     }
                     // The text as it is now, not as it was when Save was tapped: a write and its
                     // re-parse take seconds on a large ledger, and what was typed meanwhile is
-                    // not in the file. Keeping the older text here, and clearing the draft
-                    // above, lost those keystrokes.
-                    val now = (_state.value as? EditorState.Editing)
-                        ?.takeIf { it.file == editing.file } ?: editing
-                    _state.value = now.copy(
-                        baseSha = newSha,
-                        restoredDraft = false,
-                        draftIsStale = false,
-                    )
-                    if (now.text != editing.text) {
+                    // not in the file. A file closed meanwhile left that typing in its draft.
+                    val latest = open?.text ?: withContext(Dispatchers.IO) {
+                        drafts.load(projectId, editing.file.relativePath)?.text
+                    } ?: editing.text
+                    withContext(Dispatchers.IO) { drafts.clear(projectId, editing.file.relativePath) }
+                    if (latest != editing.text) {
                         withContext(Dispatchers.IO) {
-                            drafts.save(projectId, editing.file.relativePath, now.text, newSha)
+                            drafts.save(projectId, editing.file.relativePath, latest, newSha)
                         }
                     }
                     onSaved()
@@ -314,6 +676,9 @@ class EditorController(
     }
 
     private companion object {
+        fun sha256(text: String): String = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
         const val TAG = "EditorController"
         const val SAVING = "Saving…"
         const val DRAFT_DELAY_MS = 300L
@@ -321,3 +686,12 @@ class EditorController(
         const val MAX_TEXT_BYTES = 1_000_000L
     }
 }
+
+/** Why a Files action did not happen; the screen says it in words. */
+enum class FileProblem {
+    NAME_EMPTY, NAME_CHARS, NAME_DOTS, NAME_LONG, NAME_RESERVED, NAME_EXISTS,
+    IS_MAIN, LEDGER_FILE, FILE_OPEN, NOT_EMPTY, GONE, SOMETHING_THERE, FAILED, ALREADY_INCLUDED,
+    FOLDER_INTO_ITSELF, FOLDER_TOO_BIG, FOLDER_HAS_LEDGER_FILE,
+}
+
+data class FileProblemNotice(val problem: FileProblem, val detail: String = "")

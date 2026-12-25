@@ -1,4 +1,10 @@
 pluginManagement {
+    // Android Gradle plugin 9.2 bundles an R8 that cannot read Kotlin 2.5 metadata, and Chaquopy holds the plugin
+    // at 9.2. Drop this pin when the plugin's own R8 reads the Kotlin version in gradle/libs.versions.toml.
+    buildscript {
+        repositories { google() }
+        dependencies { classpath("com.android.tools:r8:9.4.38") }
+    }
     repositories {
         google {
             content {
@@ -31,3 +37,4 @@ include(":engine-local")    // Chaquopy + Beancount/Fava, loopback server
 include(":engine-remote")   // hardened HTTPS client for a self-hosted Fava
 include(":scanner")         // OpenCV document detection, page pipeline
 include(":app")             // Compose shell, play/expert flavors
+include(":benchmark")      // on-device timings of the release-like build; ships in no APK

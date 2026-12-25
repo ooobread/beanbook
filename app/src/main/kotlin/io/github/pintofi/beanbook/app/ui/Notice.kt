@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,6 +22,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.clearFocusOnBlankTap
 import io.github.pintofi.beanbook.app.ui.theme.BeancountTheme
 
 /** What a message is, which decides its colour and icon. */
@@ -114,9 +116,13 @@ fun MessageBox(
 fun ErrorDialog(message: String?, onDismiss: () -> Unit) {
     if (message == null || noticeKindOf(message) != NoticeKind.ERROR) return
     AlertDialog(
+        modifier = Modifier.clearFocusOnBlankTap(),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.error_dialog_title)) },
         text = { MessageBox(message, kind = NoticeKind.ERROR) },
-        confirmButton = { Button(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+        confirmButton = { Button(
+            onClick = onDismiss,
+            shapes = ButtonDefaults.shapes(),
+        ) { Text(stringResource(R.string.close)) } },
     )
 }

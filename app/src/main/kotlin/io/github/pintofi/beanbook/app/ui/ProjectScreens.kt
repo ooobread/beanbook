@@ -1,71 +1,71 @@
 package io.github.pintofi.beanbook.app.ui
 
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
-
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DriveFolderUpload
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.Output
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
-import io.github.pintofi.beanbook.app.R
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import io.github.pintofi.beanbook.core.data.ProjectSummary
-import io.github.pintofi.beanbook.core.data.TrashedProject
+import io.github.pintofi.beanbook.app.R
+import io.github.pintofi.beanbook.app.clearFocusOnBlankTap
 import io.github.pintofi.beanbook.app.ui.theme.Measure
 import io.github.pintofi.beanbook.app.ui.theme.readableMeasureCentred
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
 import io.github.pintofi.beanbook.core.data.ProjectRename
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.DriveFolderUpload
 import androidx.compose.material.icons.outlined.FolderZip
-import androidx.compose.material.icons.outlined.Output
+import io.github.pintofi.beanbook.core.data.ProjectSummary
+import io.github.pintofi.beanbook.core.data.TrashedProject
 
 /** The trash as the project list needs it: what is in it, and what can be done to it. */
 class ProjectTrash(
@@ -120,56 +120,27 @@ fun ProjectPickerScreen(
             busyMessage?.let { StatusLine(it, modifier = Modifier.padding(horizontal = Measure.indent)) }
 
             FolioHeading(stringResource(R.string.projects_your_ledgers))
+            // Rename, export and delete are the rare choices, so they are in a menu; deleting asks first.
+            val menu: @Composable (ProjectSummary) -> Unit = { project ->
+                LedgerMenu(
+                    project,
+                    onRename = { pendingRename = project },
+                    onExport = onExport.takeIf { project.id == activeId },
+                    onDelete = { pendingDelete = project },
+                )
+            }
+            projects.firstOrNull { it.id == activeId }?.let { OpenLedgerHero(it, onOpen) { menu(it) } }
             FolioGroup {
-                projects.forEach { project ->
+                projects.filter { it.id != activeId }.forEach { project ->
                     item {
-                        val open = project.id == activeId
                         val summary = localizedFilesSummary(project.fileCount, project.totalBytes)
-                        val renameCd = stringResource(R.string.projects_rename_cd, project.title)
-                        val deleteCd = stringResource(R.string.projects_delete_cd, project.title)
                         FolioRow(
                             title = project.title,
-                            detail = if (open) {
-                                stringResource(R.string.projects_open_now, summary)
-                            } else {
-                                summary
-                            },
-                            icon = if (open) Icons.Filled.FolderOpen else Icons.Outlined.Folder,
-                            tone = if (open) FolioTone.ACCENT else FolioTone.PLAIN,
+                            detail = summary,
+                            icon = Icons.Outlined.Folder,
                             onClick = { onOpen(project.id) },
-                            describe = stringResource(
-                                if (open) R.string.projects_open_current_cd else R.string.projects_open_cd,
-                                project.title,
-                                summary,
-                            ),
-                        ) {
-                            // An icon, not a second text button of the same weight as the row's
-                            // own action (audit): deleting is the rare choice, and it asks first.
-                            IconButton(
-                                onClick = { pendingRename = project },
-                                modifier = Modifier.semantics {
-                                    contentDescription = renameCd
-                                },
-                            ) {
-                                Icon(
-                                    Icons.Outlined.Edit,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            IconButton(
-                                onClick = { pendingDelete = project },
-                                modifier = Modifier.semantics {
-                                    contentDescription = deleteCd
-                                },
-                            ) {
-                                Icon(
-                                    Icons.Outlined.Delete,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                            describe = stringResource(R.string.projects_open_cd, project.title, summary),
+                        ) { menu(project) }
                     }
                 }
             }
@@ -191,6 +162,7 @@ fun ProjectPickerScreen(
                             onClick = { onCreateNew(newTitle); newTitle = "" },
                             enabled = newTitle.isNotBlank(),
                             modifier = Modifier.semantics { contentDescription = setupNewCd },
+                            shapes = ButtonDefaults.shapes(),
                         ) { Text(stringResource(R.string.set_it_up)) }
                     }
                 }
@@ -229,21 +201,6 @@ fun ProjectPickerScreen(
             }
 
             TrashSection(trash)
-
-            if (activeId != null) {
-                FolioHeading(stringResource(R.string.projects_the_open_ledger))
-                FolioGroup {
-                    item {
-                        FolioRow(
-                            title = stringResource(R.string.export_a_copy),
-                            detail = stringResource(R.string.projects_export_detail),
-                            icon = Icons.Outlined.Output,
-                            onClick = onExport,
-                            describe = stringResource(R.string.projects_export_cd),
-                        )
-                    }
-                }
-            }
         }
     }
 
@@ -263,6 +220,7 @@ fun ProjectPickerScreen(
     // the files move to the trash rather than being deleted.
     pendingDelete?.let { project ->
         AlertDialog(
+            modifier = Modifier.clearFocusOnBlankTap(),
             onDismissRequest = { pendingDelete = null },
             icon = {
                 Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
@@ -280,13 +238,71 @@ fun ProjectPickerScreen(
                     colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,
                     ),
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text(stringResource(R.string.move_to_trash)) }
             },
             dismissButton = {
-                OutlinedButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.keep_it)) }
+                TonalButton(
+                    onClick = { pendingDelete = null },
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text(stringResource(R.string.keep_it)) }
             },
         )
     }
+}
+
+/** The open ledger as the page's subject, with its menu. */
+@Composable
+private fun OpenLedgerHero(project: ProjectSummary, onOpen: (String) -> Unit, menu: @Composable () -> Unit) {
+    PageHero {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable(role = Role.Button) { onOpen(project.id) }
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "Open ${project.title}, ${project.describe()}. This is the open ledger"
+                    }
+                    // Inside the rounded clip, or its corners cut into the first and last letters.
+                    .padding(horizontal = Measure.snug, vertical = Measure.tight),
+            ) {
+                Text(stringResource(R.string.ledger_open_now), style = MaterialTheme.typography.labelLarge)
+                HeroWords(project.title, project.describe())
+            }
+            menu()
+        }
+    }
+}
+
+/** What can be done to a ledger besides opening it. [onExport] is null for one that is not open. */
+@Composable
+private fun LedgerMenu(
+    project: ProjectSummary,
+    onRename: () -> Unit,
+    onExport: (() -> Unit)?,
+    onDelete: () -> Unit,
+) {
+    OverflowMenu(
+        stringResource(R.string.files_actions_for, project.title),
+        listOfNotNull(
+            MenuAction(
+                stringResource(R.string.rename), "Rename ${project.title}", Icons.Outlined.Edit, onClick = onRename,
+            ),
+            onExport?.let {
+                MenuAction(
+                    stringResource(R.string.export_a_copy),
+                    stringResource(R.string.export_a_copy_describe),
+                    Icons.Outlined.Output,
+                    onClick = it,
+                )
+            },
+            MenuAction(
+                stringResource(R.string.delete), "Delete ${project.title}", Icons.Outlined.Delete,
+                removes = true, onClick = onDelete,
+            ),
+        ),
+    )
 }
 
 /** Asks for a project's new name. The folder, the id and everything keyed by them stay as they are. */
@@ -302,6 +318,7 @@ private fun RenameDialog(project: ProjectSummary, onRename: (String) -> Unit, on
         else -> null
     }
     AlertDialog(
+        modifier = Modifier.clearFocusOnBlankTap(),
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
         title = { Text(stringResource(R.string.projects_rename_title, project.title)) },
@@ -315,6 +332,7 @@ private fun RenameDialog(project: ProjectSummary, onRename: (String) -> Unit, on
                     isError = problem != null && title.isNotEmpty(),
                     supportingText = { problem?.takeIf { title.isNotEmpty() }?.let { Text(it) } },
                     modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.hint_ledger_name)) },
                 )
                 Text(
                     stringResource(R.string.projects_rename_note),
@@ -324,38 +342,16 @@ private fun RenameDialog(project: ProjectSummary, onRename: (String) -> Unit, on
             }
         },
         confirmButton = {
-            Button(onClick = { onRename(title) }, enabled = problem == null) { Text(stringResource(R.string.rename)) }
+            Button(
+                onClick = { onRename(title) }, enabled = problem == null,
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(stringResource(R.string.rename)) }
         },
-        dismissButton = { OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { TonalButton(
+            onClick = onDismiss,
+            shapes = ButtonDefaults.shapes(),
+        ) { Text(stringResource(R.string.cancel)) } },
     )
-}
-
-/**
- * The mark, the name, and one sentence.
- *
- * The icon is rebuilt from its two layers rather than loaded, because `painterResource`
- * cannot take the `AdaptiveIconDrawable` that `@mipmap/ic_launcher` resolves to, and the
- * foreground is a 108dp drawable whose visible area is the central 72 — the same reason and
- * the same arithmetic as the About screen.
- */
-@Composable
-internal fun WelcomeHeader(mark: @Composable () -> Unit = { BeanbookMark(size = 72.dp) }) {
-    // Left-aligned, like every other page in the app. Centred type is what a marketing
-    // splash does; this is the first page of a ledger, and a ledger has a margin.
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Measure.gap),
-    ) {
-        // In the theme's colours, so the first thing the app shows is in the palette of
-        // everything after it.
-        mark()
-        Text(stringResource(R.string.beanbook), style = MaterialTheme.typography.displaySmall)
-        Text(
-            stringResource(R.string.welcome_tagline),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
 }
 
 /**
@@ -463,6 +459,7 @@ internal fun TrashSection(trash: ProjectTrash) {
                             modifier = Modifier.semantics {
                                 contentDescription = deleteForeverCd
                             },
+                            shapes = IconButtonDefaults.shapes(),
                         ) {
                             Icon(
                                 Icons.Outlined.Delete,
@@ -494,6 +491,7 @@ internal fun TrashSection(trash: ProjectTrash) {
 
     pendingForever?.let { item ->
         AlertDialog(
+            modifier = Modifier.clearFocusOnBlankTap(),
             onDismissRequest = { pendingForever = null },
             title = { Text(stringResource(R.string.projects_delete_forever_title, item.title)) },
             text = {
@@ -512,9 +510,13 @@ internal fun TrashSection(trash: ProjectTrash) {
                     colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,
                     ),
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text(stringResource(R.string.delete_for_good)) }
             },
-            dismissButton = { OutlinedButton(onClick = { pendingForever = null }) { Text(
+            dismissButton = { TonalButton(
+                onClick = { pendingForever = null },
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(
                 stringResource(R.string.keep_it),
             ) } },
         )
@@ -523,6 +525,7 @@ internal fun TrashSection(trash: ProjectTrash) {
     if (confirmEmpty) {
         val names = trash.items.joinToString(", ") { "\"${it.title}\"" }
         AlertDialog(
+            modifier = Modifier.clearFocusOnBlankTap(),
             onDismissRequest = { confirmEmpty = false },
             title = { Text(stringResource(R.string.empty_the_trash_2)) },
             text = {
@@ -543,9 +546,13 @@ internal fun TrashSection(trash: ProjectTrash) {
                     colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,
                     ),
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text(stringResource(R.string.empty_the_trash)) }
             },
-            dismissButton = { OutlinedButton(onClick = { confirmEmpty = false }) { Text(
+            dismissButton = { TonalButton(
+                onClick = { confirmEmpty = false },
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(
                 stringResource(R.string.keep_them),
             ) } },
         )
